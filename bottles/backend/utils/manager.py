@@ -21,6 +21,7 @@ import subprocess
 from collections.abc import Callable
 from gettext import gettext as _
 from glob import glob
+from pathlib import Path
 from typing import Optional
 
 import icoextract  # type: ignore [import-untyped]
@@ -32,6 +33,7 @@ from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 from bottles.backend.state import SignalManager, Signals
 from bottles.backend.utils.imagemagick import ImageMagickUtils
+from bottles.backend.utils.steam import SteamUtils
 
 from gi.repository import GLib, Gio
 
@@ -81,6 +83,8 @@ class ManagerUtils:
             bottle_path = ManagerUtils.get_bottle_path(config)
             if config.Environment == "Steam":
                 bottle_path = config.Path
+            elif SteamUtils.is_proton(ManagerUtils.get_runner_path(config.Runner)):
+                bottle_path = str(ManagerUtils.get_wine_prefix_path(config))
             path = f"{bottle_path}/drive_c"
         elif component != "":
             if path_type in ["runner", "runner:proton"]:
@@ -115,6 +119,17 @@ class ManagerUtils:
             return config.Path
 
         return os.path.join(Paths.bottles, config.Path)
+
+    @staticmethod
+    def get_wine_prefix_path(config: BottleConfig) -> Path:
+        if getattr(config, "Environment", None) == "Steam":
+            return Path(config.Path)
+
+        bottle_path = Path(ManagerUtils.get_bottle_path(config))
+        runner_path = ManagerUtils.get_runner_path(getattr(config, "Runner", ""))
+        if SteamUtils.is_proton(runner_path):
+            return SteamUtils.proton_prefix_path(bottle_path)
+        return bottle_path
 
     @staticmethod
     def resolve_portal_path(path: str) -> str:
@@ -311,7 +326,7 @@ class ManagerUtils:
         if "\\" in executable_path:
             p = "\\".join(executable_path.split("\\")[:-1])
             p = p.replace("C:\\", "\\drive_c\\").replace("\\", "/")
-            return ManagerUtils.get_bottle_path(config) + p
+            return str(ManagerUtils.get_wine_prefix_path(config)) + p
         return os.path.dirname(executable_path)
 
     @staticmethod
@@ -1095,16 +1110,16 @@ class ManagerUtils:
           1. FreeDesktop OpenURI portal over the session bus
           2. transient systemd --user unit over the session bus
           3. desktop session launchers (kstart, gio open)
-          4. sanitized detached execution as a last resort
+          4. sanitized detached execution outside Bottles' sandbox only
 
         Strategies 1-2 are the important ones: they talk to the host session
         bus, so the browser is launched by the host session manager — outside
         the Wine process tree AND outside Bottles' bwrap namespace when the
         sandbox binds the bus socket (the browser then never runs inside the
         namespace, which is what aborts sandboxed Chromium browsers). When no
-        reachable bus socket exists they are skipped and strategy 4 runs the
-        browser in-place with a sanitized environment. The BOTTLES_SANDBOX
-        marker is recorded in handoff logs for diagnostics only.
+        host handoff is available, the wrapper fails inside Bottles' sandbox
+        rather than starting a browser against a restricted profile. Outside
+        the sandbox it may use a sanitized detached launch as a fallback.
         Failures are appended to $XDG_STATE_HOME/bottles/browser-handoff.log
         for diagnostics.
         """
@@ -1128,6 +1143,60 @@ esac
 # to resolve dosdevices mappings, but WINEPREFIX itself must not leak into
 # the launched browser.
 ORIG_WINEPREFIX="$WINEPREFIX"
+
+# Wine/Proton can rewrite the desktop identity and XDG paths. Restore the
+# values captured by Bottles before selecting the browser or session service.
+if [ "${BOTTLES_HOST_ENV_VALID:-0}" = "1" ]; then
+    HOME="$BOTTLES_HOST_HOME"
+    [ -n "$HOME" ] && export HOME || unset HOME
+    USER="$BOTTLES_HOST_USER"
+    [ -n "$USER" ] && export USER || unset USER
+    USERNAME="$BOTTLES_HOST_USERNAME"
+    [ -n "$USERNAME" ] && export USERNAME || unset USERNAME
+    LOGNAME="$BOTTLES_HOST_LOGNAME"
+    [ -n "$LOGNAME" ] && export LOGNAME || unset LOGNAME
+    XDG_CONFIG_HOME="$BOTTLES_HOST_XDG_CONFIG_HOME"
+    [ -n "$XDG_CONFIG_HOME" ] && export XDG_CONFIG_HOME || unset XDG_CONFIG_HOME
+    XDG_DATA_HOME="$BOTTLES_HOST_XDG_DATA_HOME"
+    [ -n "$XDG_DATA_HOME" ] && export XDG_DATA_HOME || unset XDG_DATA_HOME
+    XDG_CACHE_HOME="$BOTTLES_HOST_XDG_CACHE_HOME"
+    [ -n "$XDG_CACHE_HOME" ] && export XDG_CACHE_HOME || unset XDG_CACHE_HOME
+    XDG_STATE_HOME="$BOTTLES_HOST_XDG_STATE_HOME"
+    [ -n "$XDG_STATE_HOME" ] && export XDG_STATE_HOME || unset XDG_STATE_HOME
+    XDG_CONFIG_DIRS="$BOTTLES_HOST_XDG_CONFIG_DIRS"
+    [ -n "$XDG_CONFIG_DIRS" ] && export XDG_CONFIG_DIRS || unset XDG_CONFIG_DIRS
+    XDG_DATA_DIRS="$BOTTLES_HOST_XDG_DATA_DIRS"
+    [ -n "$XDG_DATA_DIRS" ] && export XDG_DATA_DIRS || unset XDG_DATA_DIRS
+    XDG_RUNTIME_DIR="$BOTTLES_HOST_XDG_RUNTIME_DIR"
+    [ -n "$XDG_RUNTIME_DIR" ] && export XDG_RUNTIME_DIR || unset XDG_RUNTIME_DIR
+    XDG_CURRENT_DESKTOP="$BOTTLES_HOST_XDG_CURRENT_DESKTOP"
+    [ -n "$XDG_CURRENT_DESKTOP" ] &&
+        export XDG_CURRENT_DESKTOP ||
+        unset XDG_CURRENT_DESKTOP
+    DESKTOP_SESSION="$BOTTLES_HOST_DESKTOP_SESSION"
+    [ -n "$DESKTOP_SESSION" ] && export DESKTOP_SESSION || unset DESKTOP_SESSION
+    XDG_SESSION_TYPE="$BOTTLES_HOST_XDG_SESSION_TYPE"
+    [ -n "$XDG_SESSION_TYPE" ] && export XDG_SESSION_TYPE || unset XDG_SESSION_TYPE
+    DBUS_SESSION_BUS_ADDRESS="$BOTTLES_HOST_DBUS_SESSION_BUS_ADDRESS"
+    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] &&
+        export DBUS_SESSION_BUS_ADDRESS ||
+        unset DBUS_SESSION_BUS_ADDRESS
+    DISPLAY="$BOTTLES_HOST_DISPLAY"
+    [ -n "$DISPLAY" ] && export DISPLAY || unset DISPLAY
+    WAYLAND_DISPLAY="$BOTTLES_HOST_WAYLAND_DISPLAY"
+    [ -n "$WAYLAND_DISPLAY" ] && export WAYLAND_DISPLAY || unset WAYLAND_DISPLAY
+    XAUTHORITY="$BOTTLES_HOST_XAUTHORITY"
+    [ -n "$XAUTHORITY" ] && export XAUTHORITY || unset XAUTHORITY
+    unset BOTTLES_HOST_ENV_VALID BOTTLES_HOST_HOME BOTTLES_HOST_USER
+    unset BOTTLES_HOST_USERNAME BOTTLES_HOST_LOGNAME
+    unset BOTTLES_HOST_XDG_CONFIG_HOME BOTTLES_HOST_XDG_DATA_HOME
+    unset BOTTLES_HOST_XDG_CACHE_HOME BOTTLES_HOST_XDG_STATE_HOME
+    unset BOTTLES_HOST_XDG_CONFIG_DIRS BOTTLES_HOST_XDG_DATA_DIRS
+    unset BOTTLES_HOST_XDG_RUNTIME_DIR BOTTLES_HOST_XDG_CURRENT_DESKTOP
+    unset BOTTLES_HOST_DESKTOP_SESSION BOTTLES_HOST_XDG_SESSION_TYPE
+    unset BOTTLES_HOST_DBUS_SESSION_BUS_ADDRESS BOTTLES_HOST_DISPLAY
+    unset BOTTLES_HOST_WAYLAND_DISPLAY BOTTLES_HOST_XAUTHORITY
+fi
 
 # ---------------------------------------------------------------- logging
 HANDOFF_LOG="${XDG_STATE_HOME:-$HOME/.local/state}/bottles/browser-handoff.log"
@@ -1387,25 +1456,41 @@ try_systemd_run() {
     if [ ! -S "$BUS_SOCKET" ] && [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
         return 1
     fi
-    SYSTEMD_ENV_ARGS="--setenv=PATH=$CLEAN_PATH"
-    [ -n "$DISPLAY" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=DISPLAY=$DISPLAY"
-    [ -n "$WAYLAND_DISPLAY" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=WAYLAND_DISPLAY=$WAYLAND_DISPLAY"
-    [ -n "$XDG_CURRENT_DESKTOP" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=XDG_CURRENT_DESKTOP=$XDG_CURRENT_DESKTOP"
-    [ -n "$DESKTOP_SESSION" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=DESKTOP_SESSION=$DESKTOP_SESSION"
-    [ -n "$XAUTHORITY" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=XAUTHORITY=$XAUTHORITY"
-    [ -n "$XDG_SESSION_TYPE" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=XDG_SESSION_TYPE=$XDG_SESSION_TYPE"
-    [ -n "$XDG_RUNTIME_DIR" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR"
-    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS"
-    [ -n "$XDG_DATA_DIRS" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=XDG_DATA_DIRS=$XDG_DATA_DIRS"
-    [ -n "$XDG_CONFIG_DIRS" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=XDG_CONFIG_DIRS=$XDG_CONFIG_DIRS"
-    [ -n "$USER" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=USER=$USER"
-    [ -n "$HOME" ] && SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=HOME=$HOME"
+    SYSTEMD_ENV_ARGS=""
+    append_systemd_env() {
+        SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=$(quote_arg "$1=$2")"
+    }
+    append_systemd_env PATH "$CLEAN_PATH"
+    [ -n "$DISPLAY" ] && append_systemd_env DISPLAY "$DISPLAY"
+    [ -n "$WAYLAND_DISPLAY" ] &&
+        append_systemd_env WAYLAND_DISPLAY "$WAYLAND_DISPLAY"
+    [ -n "$XDG_CURRENT_DESKTOP" ] &&
+        append_systemd_env XDG_CURRENT_DESKTOP "$XDG_CURRENT_DESKTOP"
+    [ -n "$DESKTOP_SESSION" ] && append_systemd_env DESKTOP_SESSION "$DESKTOP_SESSION"
+    [ -n "$XAUTHORITY" ] && append_systemd_env XAUTHORITY "$XAUTHORITY"
+    [ -n "$XDG_SESSION_TYPE" ] &&
+        append_systemd_env XDG_SESSION_TYPE "$XDG_SESSION_TYPE"
+    [ -n "$XDG_RUNTIME_DIR" ] &&
+        append_systemd_env XDG_RUNTIME_DIR "$XDG_RUNTIME_DIR"
+    [ -n "$DBUS_SESSION_BUS_ADDRESS" ] &&
+        append_systemd_env DBUS_SESSION_BUS_ADDRESS "$DBUS_SESSION_BUS_ADDRESS"
+    [ -n "$XDG_DATA_DIRS" ] && append_systemd_env XDG_DATA_DIRS "$XDG_DATA_DIRS"
+    [ -n "$XDG_CONFIG_DIRS" ] && append_systemd_env XDG_CONFIG_DIRS "$XDG_CONFIG_DIRS"
+    [ -n "$XDG_CONFIG_HOME" ] && append_systemd_env XDG_CONFIG_HOME "$XDG_CONFIG_HOME"
+    [ -n "$XDG_DATA_HOME" ] && append_systemd_env XDG_DATA_HOME "$XDG_DATA_HOME"
+    [ -n "$XDG_CACHE_HOME" ] && append_systemd_env XDG_CACHE_HOME "$XDG_CACHE_HOME"
+    [ -n "$XDG_STATE_HOME" ] && append_systemd_env XDG_STATE_HOME "$XDG_STATE_HOME"
+    [ -n "$USER" ] && append_systemd_env USER "$USER"
+    [ -n "$USERNAME" ] && append_systemd_env USERNAME "$USERNAME"
+    [ -n "$LOGNAME" ] && append_systemd_env LOGNAME "$LOGNAME"
+    [ -n "$HOME" ] && append_systemd_env HOME "$HOME"
     eval "systemd-run --user --collect --slice=app.slice -q $SYSTEMD_ENV_ARGS \
         \"\$TARGET_CMD\" $QUOTED_ARGS" >/dev/null 2>&1 || return 1
     log_handoff systemd-run success ""
     exit 0
 }
-try_systemd_run || log_handoff systemd-run skipped-or-failed "no bus/tool or spawn failed"
+try_systemd_run ||
+    log_handoff systemd-run skipped-or-failed "no bus/tool or spawn failed"
 
 # --------------------------------------------------------------- strategy 3
 # Desktop session launchers (KDE kstart, gio open).
@@ -1437,9 +1522,15 @@ if [ -n "$TARGET_URI" ] && [ -S "$BUS_SOCKET" ] && command -v gio >/dev/null 2>&
     fi
 fi
 
+# Never start a browser inside Bottles' restricted namespace as a fallback:
+# it has neither the host browser profile nor its secret-service session.
+if [ "$INSIDE_SANDBOX" = "1" ]; then
+    log_handoff none failure "no host browser handoff available from sandbox"
+    exit 1
+fi
+
 # --------------------------------------------------------------- strategy 4
-# Sanitized detached execution. Works everywhere, including inside the
-# bwrap sandbox; the browser talks to whatever sockets are reachable there.
+# Sanitized detached execution is only safe outside the restricted sandbox.
 if [ -n "$TARGET_CMD" ]; then
     if command -v setsid >/dev/null 2>&1; then
         eval "setsid \"\$TARGET_CMD\" $QUOTED_ARGS" </dev/null >/dev/null 2>&1 &
