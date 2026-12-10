@@ -4,6 +4,7 @@ import pytest
 
 from bottles.backend.managers import manager as manager_module
 from bottles.backend.managers.manager import Manager
+from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 
 
@@ -104,10 +105,14 @@ def test_create_bottle_applies_sandbox_before_wineboot(monkeypatch, tmp_path, sa
     assert captured["steamuser"] == "hostuser"
 
 
-def test_create_proton_bottle_initializes_prefix_under_pfx(monkeypatch, tmp_path):
+@pytest.mark.parametrize("with_template", [False, True])
+def test_create_proton_bottle_initializes_prefix_under_pfx(
+    monkeypatch, tmp_path, with_template
+):
     cancel_event = Event()
     bottle_path = tmp_path / "ProtonBottle"
     prefix_path = bottle_path / "pfx"
+    template_marker = bottle_path / "drive_c" / "template-marker"
 
     class WineBoot:
         def __init__(self, _config):
@@ -118,6 +123,8 @@ def test_create_proton_bottle_initializes_prefix_under_pfx(monkeypatch, tmp_path
             assert not prefix_path.is_symlink()
             assert (prefix_path / "drive_c").is_dir()
             assert not (bottle_path / "drive_c").exists()
+            if with_template:
+                assert (prefix_path / "drive_c" / "template-marker").is_file()
             cancel_event.set()
             return Result(True)
 
@@ -133,11 +140,24 @@ def test_create_proton_bottle_initializes_prefix_under_pfx(monkeypatch, tmp_path
     monkeypatch.setattr(
         manager_module.FileUtils, "wait_for_files", lambda *_args, **_kwargs: True
     )
+    template = {
+        "config": {"Installed_Dependencies": [], "Uninstallers": {}},
+    }
     monkeypatch.setattr(
         manager_module.TemplateManager,
         "get_env_template",
-        lambda _environment: None,
+        lambda _environment: template if with_template else None,
     )
+    if with_template:
+
+        def unpack_template(_template, _config):
+            template_marker.parent.mkdir(parents=True)
+            template_marker.touch()
+            return True
+
+        monkeypatch.setattr(
+            manager_module.TemplateManager, "unpack_template", unpack_template
+        )
     monkeypatch.setattr(
         manager_module.ManagerUtils, "get_runner_path", lambda _runner: "proton"
     )
@@ -162,6 +182,71 @@ def test_create_proton_bottle_initializes_prefix_under_pfx(monkeypatch, tmp_path
     assert result.ok is False
     assert prefix_path.is_dir()
     assert not (bottle_path / "drive_c").exists()
+
+
+def test_repair_keeps_existing_proton_prefix_with_a_proton_runner(
+    monkeypatch, tmp_path
+):
+    bottle_path = tmp_path / "ProtonBottle"
+    prefix_path = bottle_path / "pfx"
+    (prefix_path / "drive_c").mkdir(parents=True)
+    proton_runner = tmp_path / "GE-Proton"
+    proton_runner.mkdir()
+    (proton_runner / "toolmanifest.vdf").write_text(
+        '"manifest"\n{\n    "compatmanager_layer_name" "proton"\n}\n',
+        encoding="utf-8",
+    )
+    config = BottleConfig(
+        Name="ProtonBottle",
+        Path=str(bottle_path),
+        Custom_Path=True,
+        Runner="soda-11.0",
+    )
+
+    class WineBoot:
+        def __init__(self, new_config):
+            assert new_config.Runner == "GE-Proton"
+
+        def init(self):
+            assert (prefix_path / "drive_c").is_dir()
+            assert not (bottle_path / "drive_c").exists()
+            return Result(True)
+
+    manager = object.__new__(Manager)
+    manager.runners_available = ["GE-Proton", "soda-11.0"]
+    manager.get_latest_runner = lambda: "soda-11.0"
+    manager.update_bottles = lambda: None
+
+    monkeypatch.setattr(
+        manager_module.ManagerUtils,
+        "get_runner_path",
+        lambda runner: str(proton_runner) if runner == "GE-Proton" else runner,
+    )
+    monkeypatch.setattr(manager_module, "WineBoot", WineBoot)
+
+    assert Manager.repair_bottle(manager, config)
+    repaired = BottleConfig.load(str(bottle_path / "bottle.yml"))
+    assert repaired.status
+    assert repaired.data.Runner == "GE-Proton"
+
+
+def test_repair_refuses_proton_prefix_without_a_proton_runner(monkeypatch, tmp_path):
+    bottle_path = tmp_path / "ProtonBottle"
+    (bottle_path / "pfx/drive_c").mkdir(parents=True)
+    config = BottleConfig(
+        Name="ProtonBottle",
+        Path=str(bottle_path),
+        Custom_Path=True,
+        Runner="GE-Proton",
+    )
+    manager = object.__new__(Manager)
+    manager.runners_available = ["soda-11.0"]
+    manager.get_latest_runner = lambda: "soda-11.0"
+
+    monkeypatch.setattr(manager_module.Paths, "bottles", str(tmp_path))
+
+    assert not Manager.repair_bottle(manager, config)
+    assert not (bottle_path / "bottle.yml").exists()
 
 
 def test_shared_user_profile_survives_home_link_cleanup(monkeypatch, tmp_path):
@@ -246,7 +331,7 @@ def test_create_bottle_rejects_profile_link_outside_prefix(monkeypatch, tmp_path
 
     def unpack_template(_template, _config):
         users = tmp_path / "Unsafe" / "drive_c" / "users"
-        users.mkdir()
+        users.mkdir(parents=True)
         (users / "steamuser").symlink_to(outside)
         return True
 

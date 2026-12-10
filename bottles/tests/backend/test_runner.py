@@ -55,10 +55,6 @@ def test_runner_update_unlinks_only_new_user_profile(monkeypatch, tmp_path):
     monkeypatch.setattr(
         runner_module.RuntimeManager, "get_runtimes", lambda _runtime: []
     )
-    monkeypatch.setattr(
-        runner_module.SteamUtils, "is_proton", lambda _runner_path: False
-    )
-
     result = Runner.runner_update(config, Manager(), "sys-wine")
 
     created = users / "steamuser"
@@ -75,6 +71,10 @@ def test_runner_update_migrates_prefix_into_proton_pfx(monkeypatch, tmp_path):
     root = tmp_path / "prefix"
     proton_path = tmp_path / "GE-Proton"
     proton_path.mkdir()
+    (proton_path / "toolmanifest.vdf").write_text(
+        '"manifest"\n{\n    "compatmanager_layer_name" "proton"\n}\n',
+        encoding="utf-8",
+    )
     users = root / "drive_c" / "users"
     (users / "hostuser").mkdir(parents=True)
 
@@ -115,12 +115,6 @@ def test_runner_update_migrates_prefix_into_proton_pfx(monkeypatch, tmp_path):
         "get_runner_path",
         lambda runner: str(proton_path) if runner == "GE-Proton" else runner,
     )
-    monkeypatch.setattr(
-        runner_module.SteamUtils,
-        "is_proton",
-        lambda runner_path: runner_path == str(proton_path),
-    )
-
     result = Runner.runner_update(config, BottleManager(), "GE-Proton")
 
     assert result.ok is True

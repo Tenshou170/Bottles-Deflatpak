@@ -40,6 +40,24 @@ def test_search_wineprefixes_accepts_selected_root_or_prefix(tmp_path, monkeypat
     ]
 
 
+def test_search_wineprefixes_accepts_proton_compatdata_root(tmp_path, monkeypatch):
+    _disable_default_locations(monkeypatch, tmp_path)
+    root = tmp_path / "steamapps/compatdata/1234"
+    (root / "pfx/drive_c").mkdir(parents=True)
+
+    result = ImportManager.search_wineprefixes([str(root)])
+
+    assert result.status
+    assert result.data["wineprefixes"] == [
+        {
+            "Name": "1234",
+            "Manager": "Manual",
+            "Path": str(root),
+            "Lock": False,
+        }
+    ]
+
+
 def test_import_wineprefix_copies_spaces_hidden_files_and_symlinks(
     tmp_path, monkeypatch
 ):
@@ -73,6 +91,42 @@ def test_import_wineprefix_copies_spaces_hidden_files_and_symlinks(
     assert imported.joinpath("bottle.yml").is_file()
     assert not imported.joinpath("bottle.lock").exists()
     assert source.joinpath("bottle.lock").is_file()
+
+
+def test_import_proton_prefix_uses_nested_pfx_and_flattens_it(tmp_path, monkeypatch):
+    source = tmp_path / "Proton CompatData"
+    proton_prefix = source / "pfx"
+    (proton_prefix / "drive_c/windows").mkdir(parents=True)
+    (proton_prefix / "drive_c/windows/canonical.txt").write_text("pfx")
+    (proton_prefix / "system.reg").write_text("WINE REGISTRY Version 2\n#arch=win32\n")
+    (source / "drive_c/windows").mkdir(parents=True)
+    (source / "drive_c/windows/stale.txt").write_text("root")
+    destination = tmp_path / "bottles"
+    destination.mkdir()
+    monkeypatch.setattr(Paths, "bottles", str(destination))
+
+    manager = SimpleNamespace(
+        get_latest_runner=lambda: "soda-9.0-1",
+        runners_available=["soda-9.0-1"],
+        update_bottles=lambda **_kwargs: None,
+    )
+    result = ImportManager(manager).import_wineprefix(
+        {
+            "Name": source.name,
+            "Manager": "Manual",
+            "Path": str(source),
+            "Lock": False,
+        }
+    )
+
+    imported = destination / f"Imported_{source.name}"
+    assert result.status
+    assert (imported / "drive_c/windows/canonical.txt").read_text() == "pfx"
+    assert not (imported / "drive_c/windows/stale.txt").exists()
+    assert not (imported / "pfx").exists()
+    config = BottleConfig.load(str(imported / "bottle.yml"))
+    assert config.data.Arch == "win32"
+    assert config.data.Runner == "soda-9.0-1"
 
 
 def test_import_wineprefix_rolls_back_when_config_cannot_be_saved(

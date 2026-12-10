@@ -87,6 +87,25 @@ def test_prepare_proton_prefix_migrates_flat_tree_and_self_link(tmp_path: Path) 
     assert not (root / "system.reg").exists()
 
 
+def test_prepare_proton_prefix_removes_legacy_duplicate_tree(tmp_path: Path) -> None:
+    root = tmp_path / "compatdata" / "123"
+    wine_value = root / "drive_c" / "windows" / "version.txt"
+    proton_value = root / "pfx" / "drive_c" / "windows" / "version.txt"
+    wine_value.parent.mkdir(parents=True)
+    proton_value.parent.mkdir(parents=True)
+    wine_value.write_text("stale", encoding="utf-8")
+    proton_value.write_text("proton", encoding="utf-8")
+    (wine_value.parent / "template-only.txt").write_text("template", encoding="utf-8")
+
+    prefix = SteamUtils.prepare_proton_prefix(root)
+
+    assert (prefix / "drive_c/windows/version.txt").read_text(encoding="utf-8") == (
+        "proton"
+    )
+    assert (prefix / "drive_c/windows/template-only.txt").is_file()
+    assert not (root / "drive_c").exists()
+
+
 def test_prepare_wine_prefix_removes_self_link(tmp_path: Path) -> None:
     root = tmp_path / "compatdata" / "123"
     root.mkdir(parents=True)
@@ -112,6 +131,25 @@ def test_prepare_wine_prefix_migrates_pfx_tree(tmp_path: Path) -> None:
     assert (root / "drive_c").is_dir()
     assert (root / "system.reg").read_text(encoding="utf-8") == "registry"
     assert not pfx.exists()
+
+
+def test_prepare_wine_prefix_prefers_pfx_on_duplicate_entries(tmp_path: Path) -> None:
+    root = tmp_path / "compatdata" / "123"
+    wine_value = root / "drive_c" / "windows" / "version.txt"
+    proton_value = root / "pfx" / "drive_c" / "windows" / "version.txt"
+    wine_value.parent.mkdir(parents=True)
+    proton_value.parent.mkdir(parents=True)
+    wine_value.write_text("stale", encoding="utf-8")
+    proton_value.write_text("proton", encoding="utf-8")
+    (wine_value.parent / "wine-only.txt").write_text("wine", encoding="utf-8")
+
+    prefix = SteamUtils.prepare_wine_prefix(root)
+
+    assert (prefix / "drive_c/windows/version.txt").read_text(encoding="utf-8") == (
+        "proton"
+    )
+    assert (prefix / "drive_c/windows/wine-only.txt").is_file()
+    assert not (root / "pfx").exists()
 
 
 def test_prepare_proton_prefix_refuses_external_pfx_link(tmp_path: Path) -> None:

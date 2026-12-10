@@ -21,7 +21,7 @@ def test_wineboot_disables_unmanaged_mono(monkeypatch):
         "bottles.backend.wine.wineboot.WineServer.is_alive", lambda _self: True
     )
     monkeypatch.setattr(
-        "bottles.backend.wine.wineboot.SteamUtils.is_proton", lambda _path: False
+        "bottles.backend.wine.prefix.SteamUtils.is_proton", lambda _path: False
     )
     wineboot = WineBoot(BottleConfig())
 
@@ -76,7 +76,7 @@ def test_proton_prefix_init_uses_proton_launch_not_wineboot(monkeypatch):
         lambda _runner: "/runners/proton",
     )
     monkeypatch.setattr(
-        "bottles.backend.wine.wineboot.SteamUtils.is_proton", lambda _path: True
+        "bottles.backend.wine.prefix.SteamUtils.is_proton", lambda _path: True
     )
     monkeypatch.setattr("bottles.backend.wine.wineboot.WineCommand", FakeWineCommand)
 
