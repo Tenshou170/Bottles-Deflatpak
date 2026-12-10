@@ -51,6 +51,83 @@ def test_associated_runtime_is_unknown_without_toolmanifest(tmp_path: Path) -> N
     assert SteamUtils.get_associated_runtime(str(proton_path)) is None
 
 
+def test_is_proton_detects_nested_runner_binary_from_toolmanifest(
+    tmp_path: Path,
+) -> None:
+    proton_path = _write_toolmanifest(tmp_path / "renamed-runner", None)
+    runner_binary = proton_path / "files/bin/wine"
+    runner_binary.parent.mkdir(parents=True)
+    runner_binary.touch()
+
+    assert SteamUtils.is_proton(str(runner_binary))
+
+
+def test_is_proton_does_not_infer_from_runner_directory_name(tmp_path: Path) -> None:
+    wine_path = tmp_path / "proton"
+    wine_path.mkdir()
+
+    assert not SteamUtils.is_proton(str(wine_path))
+
+
+def test_prepare_proton_prefix_migrates_flat_tree_and_self_link(tmp_path: Path) -> None:
+    root = tmp_path / "compatdata" / "123"
+    drive_c = root / "drive_c"
+    (drive_c / "users/steamuser").mkdir(parents=True)
+    (root / "system.reg").write_text("registry", encoding="utf-8")
+    (root / "pfx").symlink_to(".")
+
+    prefix = SteamUtils.prepare_proton_prefix(root)
+
+    assert prefix == root / "pfx"
+    assert prefix.is_dir()
+    assert not prefix.is_symlink()
+    assert (prefix / "drive_c/users/steamuser").is_dir()
+    assert (prefix / "system.reg").read_text(encoding="utf-8") == "registry"
+    assert not (root / "drive_c").exists()
+    assert not (root / "system.reg").exists()
+
+
+def test_prepare_wine_prefix_removes_self_link(tmp_path: Path) -> None:
+    root = tmp_path / "compatdata" / "123"
+    root.mkdir(parents=True)
+    (root / "drive_c").mkdir()
+    (root / "pfx").symlink_to(".")
+
+    prefix = SteamUtils.prepare_wine_prefix(root)
+
+    assert prefix == root
+    assert not (root / "pfx").is_symlink()
+    assert (root / "drive_c").is_dir()
+
+
+def test_prepare_wine_prefix_migrates_pfx_tree(tmp_path: Path) -> None:
+    root = tmp_path / "compatdata" / "123"
+    pfx = root / "pfx"
+    (pfx / "drive_c").mkdir(parents=True)
+    (pfx / "system.reg").write_text("registry", encoding="utf-8")
+
+    prefix = SteamUtils.prepare_wine_prefix(root)
+
+    assert prefix == root
+    assert (root / "drive_c").is_dir()
+    assert (root / "system.reg").read_text(encoding="utf-8") == "registry"
+    assert not pfx.exists()
+
+
+def test_prepare_proton_prefix_refuses_external_pfx_link(tmp_path: Path) -> None:
+    root = tmp_path / "compatdata" / "123"
+    outside = tmp_path / "other-prefix"
+    root.mkdir(parents=True)
+    outside.mkdir()
+    (root / "pfx").symlink_to(outside)
+
+    with pytest.raises(OSError, match="non-self Proton pfx link"):
+        SteamUtils.prepare_proton_prefix(root)
+
+    assert (root / "pfx").is_symlink()
+    assert list(outside.iterdir()) == []
+
+
 def test_sync_proton_vkd3d_copies_wined3d_dependencies(tmp_path: Path) -> None:
     proton_path = tmp_path / "Proton"
     default_prefix = proton_path / "files/share/default_pfx/drive_c/windows"

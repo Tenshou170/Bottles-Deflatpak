@@ -22,6 +22,7 @@ import shutil
 import signal
 import subprocess
 import sys
+from pathlib import Path
 from typing import Optional, TextIO
 
 from bottles.backend.globals import Paths
@@ -33,6 +34,80 @@ logging = Logger()
 
 
 class SteamUtils:
+    _PROTON_PREFIX_ENTRIES = (
+        "drive_c",
+        "dosdevices",
+        "system.reg",
+        "system.reg.old",
+        "user.reg",
+        "userdef.reg",
+        ".update-timestamp",
+        "creation_sync_guard",
+        "winetricks.log",
+    )
+
+    @staticmethod
+    def proton_data_path(prefix: str | Path) -> Path:
+        path = Path(prefix).expanduser()
+        return path.parent if path.name == "pfx" else path
+
+    @staticmethod
+    def proton_prefix_path(prefix: str | Path) -> Path:
+        return Path(prefix).expanduser() / "pfx"
+
+    @staticmethod
+    def prepare_proton_prefix(prefix: str | Path) -> Path:
+        """Create Proton's real pfx directory and migrate any flat Wine tree."""
+        root = Path(prefix).expanduser()
+        root.mkdir(parents=True, exist_ok=True)
+        pfx = root / "pfx"
+
+        if pfx.is_symlink():
+            if pfx.resolve(strict=False) != root.resolve(strict=False):
+                raise OSError(f"Refusing to replace non-self Proton pfx link: {pfx}")
+            pfx.unlink()
+        elif os.path.lexists(pfx) and not pfx.is_dir():
+            raise OSError(f"Proton pfx path is not a directory: {pfx}")
+
+        pfx.mkdir(exist_ok=True)
+        for name in SteamUtils._PROTON_PREFIX_ENTRIES:
+            source = root / name
+            destination = pfx / name
+            if os.path.lexists(source) and not os.path.lexists(destination):
+                try:
+                    os.rename(source, destination)
+                except FileNotFoundError:
+                    pass
+
+        return pfx
+
+    @staticmethod
+    def prepare_wine_prefix(prefix: str | Path) -> Path:
+        """Move a Proton Wine tree back to the flat layout used by Wine runners."""
+        root = Path(prefix).expanduser()
+        pfx = root / "pfx"
+        if pfx.is_symlink():
+            if pfx.resolve(strict=False) != root.resolve(strict=False):
+                raise OSError(f"Refusing to replace non-self Proton pfx link: {pfx}")
+            pfx.unlink()
+            return root
+        if not pfx.is_dir():
+            return root
+
+        for name in SteamUtils._PROTON_PREFIX_ENTRIES:
+            source = pfx / name
+            destination = root / name
+            if os.path.lexists(source) and not os.path.lexists(destination):
+                try:
+                    os.rename(source, destination)
+                except FileNotFoundError:
+                    pass
+        try:
+            pfx.rmdir()
+        except OSError:
+            pass
+        return root
+
     @staticmethod
     def parse_acf(data: str) -> VDFDict:
         """
@@ -57,26 +132,35 @@ class SteamUtils:
     @staticmethod
     def is_proton(path: str) -> bool:
         """
-        Checks if a directory is a Proton directory.
+        Checks whether a path belongs to a Proton installation.
         """
         if not path or not isinstance(path, (str, bytes, os.PathLike)):
             return False
 
-        toolmanifest = os.path.join(path, "toolmanifest.vdf")
-        if not os.path.isfile(toolmanifest):
-            return False
+        runner_path = Path(os.fsdecode(path)).expanduser()
+        if runner_path.name.casefold() == "proton" and runner_path.is_file():
+            return True
 
-        try:
-            with open(toolmanifest, "r", errors="replace") as f:
-                data = SteamUtils.parse_vdf(f.read())
-            manifest = data.get("manifest", {})
-            compat_layer_name = str(
-                manifest.get("compatmanager_layer_name", "")
-            ).casefold()
-            commandline = str(manifest.get("commandline", "")).casefold()
-            return "proton" in compat_layer_name or "proton" in commandline
-        except Exception:
-            return False
+        directories = (runner_path, *list(runner_path.parents)[:4])
+        for directory in directories:
+            toolmanifest = directory / "toolmanifest.vdf"
+            if not toolmanifest.is_file():
+                continue
+            try:
+                with toolmanifest.open("r", errors="replace") as f:
+                    data = SteamUtils.parse_vdf(f.read())
+                manifest = data.get("manifest", {})
+                if not isinstance(manifest, dict):
+                    continue
+                compat_layer_name = str(
+                    manifest.get("compatmanager_layer_name", "")
+                ).casefold()
+                commandline = str(manifest.get("commandline", "")).casefold()
+                if "proton" in compat_layer_name or "proton" in commandline:
+                    return True
+            except (OSError, UnicodeError, SyntaxError, TypeError, ValueError):
+                continue
+        return False
 
     @staticmethod
     def get_associated_runtime(path: str) -> Optional[str]:
