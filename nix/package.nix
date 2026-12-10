@@ -48,8 +48,8 @@ python3Packages.buildPythonApplication {
   pname = "bottles-deflatpak-unwrapped";
   inherit version src;
 
-  # Note: Flatpak-specific patches from upstream nixpkgs are skipped because
-  # this fork (Bottles-Deflatpak) already removes sandbox assumptions.
+  # Note: sandbox-specific patches from upstream nixpkgs are skipped because
+  # this fork (Bottles-Deflatpak) already runs natively on the host.
 
   nativeBuildInputs = [
     blueprint-compiler
@@ -125,7 +125,7 @@ python3Packages.buildPythonApplication {
   '';
 
   meta = {
-    description = "Easy-to-use wineprefix manager (native fork, Flatpak-specific dependencies removed)";
+    description = "Easy-to-use wineprefix manager (native fork)";
     homepage = "https://github.com/Tenshou170/Bottles-Deflatpak";
     license = lib.licenses.gpl3Only;
     platforms = lib.platforms.linux;

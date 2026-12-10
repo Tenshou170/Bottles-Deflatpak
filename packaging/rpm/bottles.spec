@@ -1,5 +1,5 @@
 Name:       bottles-deflatpak
-Version:    67.7
+Version:    67.11
 Release:    1
 Summary:    Run Windows in a Bottle (native fork, no Flatpak)
 Provides:   bottles = %{version}-%{release}
@@ -137,6 +137,9 @@ desktop-file-validate %buildroot%_datadir/applications/*.desktop
 
 
 %changelog
+* Sun Dec 06 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.11-1
+- Sync with upstream 67.11
+- Keep the native bwrap sandbox and drop reintroduced Flatpak/cpak code
 * Wed Nov 18 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.7-1
 - Sync with upstream 67.7
 - Keep the native bwrap sandbox and drop reintroduced Flatpak/cpak code

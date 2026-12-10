@@ -77,6 +77,21 @@ class SandboxManager:
         self.__xdg_runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
 
     @staticmethod
+    def __native_search_path(value: str) -> str:
+        """Drop Flatpak export directories from a search path.
+
+        The host XDG_DATA_DIRS often lists Flatpak export trees that this
+        native build does not use; forwarding them only makes sandboxed
+        programs look in the wrong place.
+        """
+        entries = [
+            entry
+            for entry in value.split(os.pathsep)
+            if entry and "flatpak" not in entry
+        ]
+        return os.pathsep.join(entries) if entries else value
+
+    @staticmethod
     def supports_input_devices() -> bool:
         return os.path.isdir("/dev/input")
 
@@ -185,11 +200,9 @@ class SandboxManager:
             # browser handoff wrapper also uses it as its handoff log location.
             args.extend(["--setenv", "XDG_RUNTIME_DIR", self.__xdg_runtime_dir])
 
-        # Networking
-        if self.share_net:
-            args.append("--share-net")
-            if os.path.exists("/etc/resolv.conf"):
-                args.extend(["--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf"])
+        # Networking (the --share-net/--unshare-net flag is emitted once, below)
+        if self.share_net and os.path.exists("/etc/resolv.conf"):
+            args.extend(["--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf"])
 
         # User namespace & Home directory sharing
         if self.share_user:
@@ -228,7 +241,7 @@ class SandboxManager:
             ]:
                 val = os.environ.get(env_key)
                 if val and env_key not in self.envs:
-                    args.extend(["--setenv", env_key, val])
+                    args.extend(["--setenv", env_key, self.__native_search_path(val)])
 
         # Sound sharing — PulseAudio + PipeWire
         if self.share_sound and self.__xdg_runtime_dir:

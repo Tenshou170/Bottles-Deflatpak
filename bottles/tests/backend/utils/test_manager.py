@@ -72,7 +72,6 @@ def test_desktop_entry_uses_host_launch_command(tmp_path, monkeypatch):
     portal = DynamicLauncherPortal()
     icon = tmp_path / "icon.svg"
     icon.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
     monkeypatch.setattr(manager, "portal", portal)
     monkeypatch.setattr(manager.SignalManager, "send", lambda *_args: None)
 
@@ -103,11 +102,10 @@ def test_desktop_entry_uses_host_launch_command(tmp_path, monkeypatch):
     ]
 
 
-def test_umu_portal_shortcut_does_not_include_flatpak_wrapper(tmp_path, monkeypatch):
+def test_umu_portal_shortcut_has_no_host_wrapper(tmp_path, monkeypatch):
     portal = DynamicLauncherPortal()
     icon = tmp_path / "icon.svg"
     icon.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
-    monkeypatch.setenv("FLATPAK_ID", "com.usebottles.bottles")
     monkeypatch.setattr(manager, "portal", portal)
     monkeypatch.setattr(manager.SignalManager, "send", lambda *_args: None)
 
@@ -118,7 +116,6 @@ def test_umu_portal_shortcut_does_not_include_flatpak_wrapper(tmp_path, monkeypa
     )
 
     assert 'Exec=bottles-cli umu run --game "game-id"' in portal.desktop_entry
-    assert "flatpak run" not in portal.desktop_entry
     assert "--command=" not in portal.desktop_entry
 
 
@@ -685,7 +682,6 @@ def test_desktop_entry_rejects_control_characters():
 
 
 def test_umu_desktop_entry_exec_uses_game_id(monkeypatch):
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
     config = {"Name": "UMU-test"}
     program = {
         "name": "Test Game",
@@ -788,7 +784,6 @@ def test_create_desktop_entry_installs_associations_through_portal(
 
     icon = tmp_path / "icon.svg"
     icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
     monkeypatch.setattr(manager, "portal", Portal())
     monkeypatch.setattr(manager, "APP_ID", "com.usebottles.bottles")
     monkeypatch.setattr(

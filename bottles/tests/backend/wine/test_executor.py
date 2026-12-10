@@ -1720,8 +1720,6 @@ def test_wayland_sandbox_clears_parent_display(monkeypatch, tmp_path):
     bottle_path = tmp_path / "TestBottle"
     bottle_path.mkdir()
     config = BottleConfig(Name="Test", Path=str(bottle_path), Runner="sys-wine")
-
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setattr(
         "bottles.backend.wine.winecommand.ManagerUtils.get_bottle_path",

@@ -811,11 +811,11 @@ class Manager(metaclass=Singleton):
 
     def remove_dependency(self, config: BottleConfig, dependency: list):
         """Uninstall a dependency and remove it from the bottle config."""
-        dependency = dependency[0]
+        dependency, metadata = dependency
         logging.info(f"Removing {dependency} dependency from {config.Name}")
-        uninstallers = config.Uninstallers
-
-        names = Uninstaller.get_names(uninstallers.get(dependency))
+        saved = config.Uninstallers.get(dependency)
+        names = Uninstaller.get_dependency_names(saved, metadata)
+        recorded = bool(Uninstaller.get_names(saved))
         if not names:
             return Result(
                 status=False,
@@ -824,7 +824,11 @@ class Manager(metaclass=Singleton):
 
         uninstaller = Uninstaller(config)
         for name in names:
-            result = uninstaller.from_name(name)
+            result = (
+                uninstaller.from_name(name)
+                if recorded
+                else uninstaller.from_name(name, require_exact=True)
+            )
             if not result.ok:
                 return Result(
                     False,
@@ -1835,6 +1839,7 @@ class Manager(metaclass=Singleton):
         custom_environment: Optional[str] = None,
         cancel_event: Optional[Event] = None,
         configuration: Optional[BottleConfig] = None,
+        show_gaming_settings: bool | None = None,
     ) -> Result[dict]:
         """
         Create a new bottle from the given arguments.
@@ -2091,6 +2096,8 @@ class Manager(metaclass=Singleton):
         config.Creation_Date = str(datetime.now())
         config.Update_Date = str(datetime.now())
         config.Parameters.sandbox = sandbox
+        if show_gaming_settings is not None:
+            config.Show_Gaming_Settings = show_gaming_settings
         if versioning:
             config.Versioning = True
         if configuration is None:

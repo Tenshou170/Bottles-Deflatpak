@@ -11,7 +11,6 @@ from bottles.backend.wine.winecommand import WineCommand
 
 
 def test_bwrap_input_devices_are_opt_in(monkeypatch):
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
     monkeypatch.setattr(
         "bottles.backend.managers.sandbox.os.path.isdir", lambda _: True
     )
@@ -25,7 +24,6 @@ def test_bwrap_input_devices_are_opt_in(monkeypatch):
 
 
 def test_bwrap_usb_devices_are_opt_in(monkeypatch):
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
     monkeypatch.setattr(
         "bottles.backend.managers.sandbox.os.path.isdir", lambda _: True
     )
@@ -63,7 +61,6 @@ def test_bwrap_forwards_desktop_environment(monkeypatch):
 
 
 def test_bwrap_shared_user_namespace_omits_user_flag(monkeypatch):
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
 
     command = SandboxManager(share_user=True).get_cmd("true")
 

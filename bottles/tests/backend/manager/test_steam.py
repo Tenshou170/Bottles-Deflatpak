@@ -146,7 +146,6 @@ def test_steam_path_keeps_install_without_user_data(tmp_path, monkeypatch):
 
 
 def test_add_shortcut_uses_bottles_cli(tmp_path, monkeypatch):
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
     steam_dir = tmp_path / "steam"
     steam_dir.mkdir()
     (steam_dir / "config").mkdir()
@@ -175,7 +174,6 @@ def test_umu_shortcut_uses_umu_cli(tmp_path, monkeypatch):
     )
     manager = object.__new__(SteamManager)
     manager.userdata_path = str(tmp_path / "userdata")
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
 
     result = manager.add_umu_shortcut(game)
 

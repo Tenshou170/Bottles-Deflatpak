@@ -39,6 +39,9 @@ from gi.repository import GLib, Gio
 logging = Logger()
 
 try:
+    import gi
+
+    gi.require_version("Xdp", "1.0")
     from gi.repository import Xdp
 
     portal = Xdp.Portal()
@@ -980,6 +983,7 @@ class ManagerUtils:
     ):
         locales = [
             "sys",
+            "ar_SA",
             "bg_BG",
             "cs_CZ",
             "da_DK",
@@ -1012,6 +1016,7 @@ class ManagerUtils:
         ]
         names = [
             _("System"),
+            _("Arabic"),
             _("Bulgarian"),
             _("Czech"),
             _("Danish"),

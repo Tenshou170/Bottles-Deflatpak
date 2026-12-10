@@ -16,6 +16,7 @@ from bottles.backend.umu.executor import (
     UmuCommand,
     UmuExecutor,
     UmuProcessError,
+    UmuSandboxProtonError,
     UmuWinetricksError,
 )
 from bottles.backend.umu.models import (
@@ -23,6 +24,7 @@ from bottles.backend.umu.models import (
     UMU_STORE_IDS,
     UmuGame,
     UmuGameState,
+    UmuLaunchEntry,
     UmuModelError,
     UmuPrefix,
     UnsupportedUmuSchemaError,
@@ -62,10 +64,12 @@ __all__ = [
     "UmuGame",
     "UmuGameRepository",
     "UmuGameState",
+    "UmuLaunchEntry",
     "UmuInstallation",
     "UmuModelError",
     "UmuPrefix",
     "UmuProcessError",
+    "UmuSandboxProtonError",
     "UmuProtonCatalog",
     "UmuProtonChoice",
     "UmuProvider",

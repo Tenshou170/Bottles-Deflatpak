@@ -24,8 +24,8 @@ from gi.repository import Adw, Gio, Gtk
 
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
-from bottles.backend.wine.uninstaller import Uninstaller
 from bottles.backend.utils.threading import RunAsync
+from bottles.backend.wine.uninstaller import Uninstaller
 from bottles.frontend.utils.gtk import GtkUtils
 from bottles.frontend.windows.dependency_install import DependencyInstallDialog
 from bottles.frontend.windows.generic import SourceDialog
@@ -41,6 +41,7 @@ class DependencyEntry(Adw.ActionRow):
     btn_install = Gtk.Template.Child()
     btn_reinstall = Gtk.Template.Child()
     btn_remove = Gtk.Template.Child()
+    label_no_uninstaller = Gtk.Template.Child()
     btn_manifest = Gtk.Template.Child()
     btn_license = Gtk.Template.Child()
     btn_report = Gtk.Template.Child()
@@ -103,7 +104,9 @@ class DependencyEntry(Adw.ActionRow):
             self.btn_install.set_visible(False)
             self.btn_reinstall.set_visible(True)
             uninstaller = self.config.Uninstallers.get(dependency[0])
-            self.btn_remove.set_visible(bool(Uninstaller.get_names(uninstaller)))
+            names = Uninstaller.get_dependency_names(uninstaller, dependency[1])
+            self.btn_remove.set_visible(bool(names))
+            self.label_no_uninstaller.set_visible(not names)
 
         cached_by_arch = dependency[1].get("Cached", {})
         cached = (
@@ -251,18 +254,11 @@ class DependencyEntry(Adw.ActionRow):
         This function set the dependency as installed
         """
         self.spinner.stop()
-        if not removed:
-            self.btn_install.set_visible(False)
-            self.btn_reinstall.set_visible(True)
-            if installer:
-                self.btn_remove.set_visible(True)
-                self.btn_remove.set_sensitive(True)
-            else:
-                self.btn_remove.set_visible(False)
-        else:
-            self.btn_remove.set_visible(False)
-            self.btn_install.set_visible(True)
-            self.btn_reinstall.set_visible(False)
+        self.btn_remove.set_visible(bool(installer) and not removed)
+        self.label_no_uninstaller.set_visible(not installer and not removed)
+        self.btn_remove.set_sensitive(True)
+        self.btn_install.set_visible(removed)
+        self.btn_reinstall.set_visible(not removed)
 
         self.check_select.set_active(False)
         self.check_select.set_visible(self.btn_install.get_visible())

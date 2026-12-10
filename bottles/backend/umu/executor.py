@@ -60,6 +60,10 @@ class UmuProcessError(RuntimeError):
     pass
 
 
+class UmuSandboxProtonError(UmuProcessError):
+    pass
+
+
 class UmuWinetricksError(ValueError):
     pass
 
@@ -143,18 +147,18 @@ class UmuExecutor:
             return proton, ()
 
         source = Path(proton).expanduser()
-        if source.is_absolute():
-            source = source.resolve()
-            if source == Path(source.anchor):
-                raise UmuProcessError(
-                    "Dedicated sandboxes cannot use the filesystem root as Proton"
-                )
-            if not source.is_dir():
-                raise UmuProcessError(
-                    "Dedicated sandboxes require an installed Proton version"
-                )
-        else:
+        if not source.is_absolute():
+            # A runner given by name is resolved by UMU itself at launch time.
             return proton, ()
+        source = source.resolve()
+        if source == Path(source.anchor):
+            raise UmuProcessError(
+                "Dedicated sandboxes cannot use the filesystem root as Proton"
+            )
+        if not source.is_dir():
+            raise UmuSandboxProtonError(
+                "Dedicated sandboxes require an installed Proton version"
+            )
 
         manifest_path = source / "toolmanifest.vdf"
         if not manifest_path.is_file():
@@ -172,23 +176,20 @@ class UmuExecutor:
 
         if "require_tool_appid" not in properties:
             return str(source), (source,)
+        # The Steam Runtime container is unavailable inside the dedicated
+        # sandbox, so drop the requirement and reuse the exposed runner.
         while "require_tool_appid" in properties:
             properties.pop("require_tool_appid")
 
         digest = sha256(f"{source}\0".encode() + manifest_data).hexdigest()[:20]
         shadow = self.data_root / "sandbox-tools" / digest
+        if shadow.is_symlink():
+            raise UmuProcessError("The Proton sandbox cache is invalid")
         shadow.mkdir(parents=True, exist_ok=True)
         for child in source.iterdir():
             if child.name == "toolmanifest.vdf":
                 continue
-            target = shadow / child.name
-            if target.is_symlink():
-                if target.resolve(strict=False) != child.resolve(strict=False):
-                    raise UmuProcessError("The Proton sandbox cache is invalid")
-                continue
-            if target.exists():
-                raise UmuProcessError("The Proton sandbox cache is invalid")
-            target.symlink_to(child, target_is_directory=child.is_dir())
+            self._link_proton_file(child, shadow / child.name)
         shadow_manifest = shadow / "toolmanifest.vdf"
         temporary_manifest = (
             shadow / f".toolmanifest-{os.getpid()}-{threading.get_ident()}"
@@ -199,6 +200,16 @@ class UmuExecutor:
         )
         temporary_manifest.replace(shadow_manifest)
         return str(shadow), (source,)
+
+    @staticmethod
+    def _link_proton_file(source: Path, target: Path) -> None:
+        try:
+            target.symlink_to(source)
+        except FileExistsError:
+            if not target.is_symlink() or (
+                target.resolve(strict=False) != source.resolve(strict=False)
+            ):
+                raise UmuProcessError("The Proton cache is invalid") from None
 
     def _environment(
         self, game: UmuGame, *, prefix_only: bool

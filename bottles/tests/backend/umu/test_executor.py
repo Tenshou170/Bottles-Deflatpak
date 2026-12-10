@@ -13,6 +13,7 @@ from bottles.backend.umu import (
     UmuInstallation,
     UmuPrefix,
     UmuProcessError,
+    UmuSandboxProtonError,
     UmuWinetricksError,
 )
 from bottles.backend.umu import executor as executor_module
@@ -381,12 +382,14 @@ def test_run_uses_dedicated_sandbox_when_enabled(monkeypatch, tmp_path):
     repository = UmuGameRepository(tmp_path / "umu")
     game_folder = tmp_path / "Game Files"
     game_folder.mkdir()
-    game = _game(repository, tmp_path, sandbox=True)
+    proton = _installed_proton(tmp_path)
+    game = replace(_game(repository, tmp_path, sandbox=True), proton=str(proton))
     executor = _executor(
         repository,
         tmp_path,
         {"DISPLAY": ":1", "XDG_DATA_HOME": str(tmp_path / "data")},
     )
+    executor.proton_resolver = lambda _value: str(proton)
 
     class Process:
         pid = 123
@@ -409,7 +412,7 @@ def test_run_uses_dedicated_sandbox_when_enabled(monkeypatch, tmp_path):
 
     argv, kwargs = calls[0]
     assert len(runtime_commands) == 1
-    assert runtime_commands[0].env["PROTONPATH"] == "GE-Proton"
+    assert runtime_commands[0].env["PROTONPATH"] == str(proton.resolve())
     prefix = repository.prefix_path(game)
     assert argv.startswith("bwrap ")
     assert "--clearenv" in argv
@@ -535,6 +538,60 @@ def test_dedicated_sandbox_exposes_managed_proton(monkeypatch, tmp_path):
     assert "--ro-bind / /" not in argv
 
 
+def test_sandbox_keeps_proton_without_required_runtime(tmp_path):
+    repository = UmuGameRepository(tmp_path / "umu")
+    game_folder = tmp_path / "Game Files"
+    game_folder.mkdir()
+    game = replace(_game(repository, tmp_path, sandbox=True), proton="ProtoSoda")
+    proton = _installed_proton(tmp_path)
+    executor = UmuExecutor(
+        UmuInstallation(
+            path=tmp_path / "umu-run",
+            version="1.4.4",
+            source="managed",
+        ),
+        data_root=repository.root,
+        base_environment={"DISPLAY": ":1"},
+        proton_resolver=lambda _value: str(proton),
+    )
+
+    command = executor.prepare(game)
+
+    assert command.env["PROTONPATH"] == str(proton.resolve())
+    assert command.env["UMU_NO_RUNTIME"] == "1"
+    assert command.readable_paths == (proton.resolve(),)
+
+
+def test_sandbox_rejects_missing_proton(tmp_path):
+    repository = UmuGameRepository(tmp_path / "umu")
+    game_folder = tmp_path / "Game Files"
+    game_folder.mkdir()
+    game = _game(repository, tmp_path, sandbox=True)
+    executor = _executor(repository, tmp_path, {"DISPLAY": ":1"})
+    executor.proton_resolver = lambda _value: str(tmp_path / "missing-proton")
+
+    with pytest.raises(UmuSandboxProtonError, match="installed Proton"):
+        executor.prepare(game)
+
+
+def test_sandbox_rejects_filesystem_root(tmp_path):
+    repository = UmuGameRepository(tmp_path / "umu")
+    game = _game(repository, tmp_path, sandbox=True)
+    executor = UmuExecutor(
+        UmuInstallation(
+            path=tmp_path / "umu-run",
+            version="1.4.4",
+            source="managed",
+        ),
+        data_root=repository.root,
+        base_environment={"DISPLAY": ":1"},
+        proton_resolver=lambda _value: "/",
+    )
+
+    with pytest.raises(UmuProcessError, match="filesystem root"):
+        executor.prepare(game)
+
+
 def test_dedicated_sandbox_uses_native_umu_path(monkeypatch, tmp_path):
     repository = UmuGameRepository(tmp_path / "umu")
     game_folder = tmp_path / "Game Files"
@@ -563,7 +620,6 @@ def test_dedicated_sandbox_uses_native_umu_path(monkeypatch, tmp_path):
         calls.append((argv, kwargs))
         return Process()
 
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
     monkeypatch.setattr(executor, "_ensure_sandbox_runtime", lambda _command: None)
     monkeypatch.setattr(executor_module.subprocess, "Popen", popen)
 
@@ -589,8 +645,6 @@ def test_dedicated_sandbox_can_share_network(monkeypatch, tmp_path):
             "XDG_DATA_HOME": str(tmp_path / "data"),
         },
     )
-
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
     command = executor.prepare(game)
 
     assert "--share-net" in executor._sandbox_manager(game, command).get_cmd("true")
@@ -607,7 +661,6 @@ def test_dedicated_sandbox_exposes_base_cache(monkeypatch, tmp_path):
         tmp_path,
         {"DISPLAY": ":1", "XDG_CACHE_HOME": str(cache_home)},
     )
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
 
     command = executor._sandbox_manager(game, executor.prepare(game)).get_cmd("true")
 
@@ -632,7 +685,6 @@ def test_dedicated_sandbox_does_not_expose_game_cache_override(monkeypatch, tmp_
         tmp_path,
         {"DISPLAY": ":1", "XDG_CACHE_HOME": str(base_cache)},
     )
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
 
     command = executor._sandbox_manager(game, executor.prepare(game)).get_cmd("true")
 
@@ -650,7 +702,6 @@ def test_dedicated_sandbox_does_not_expose_root_as_cache(monkeypatch, tmp_path):
         tmp_path,
         {"DISPLAY": ":1", "XDG_CACHE_HOME": "/"},
     )
-    monkeypatch.delenv("FLATPAK_ID", raising=False)
 
     command = executor._sandbox_manager(game, executor.prepare(game)).get_cmd("true")
 

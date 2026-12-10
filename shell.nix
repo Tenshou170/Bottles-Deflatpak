@@ -21,8 +21,6 @@ let
         "venv"
         ".venv"
         "result"
-        ".flatpak-builder"
-        "flatpak"
         "repo"
         "mesonbuild"
         ".mypy_cache"

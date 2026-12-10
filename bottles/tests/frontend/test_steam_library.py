@@ -1,4 +1,3 @@
-# ruff: noqa: E402
 import os
 import shutil
 import subprocess
@@ -308,7 +307,7 @@ def test_add_entry_warns_after_manual_fallback_failure(monkeypatch):
     assert warnings[0].status is False
 
 
-def test_native_fallback_guidance_does_not_show_flatpak_command():
+def test_native_fallback_guidance_shows_no_command():
     _title, description, command = (
         ProgramEntry._ProgramEntry__desktop_entry_fallback_content(
             Result(False, {"method": "manual", "paths": []}),
