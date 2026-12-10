@@ -1473,7 +1473,8 @@ class UmuGameDialog(Adw.Dialog):
         self.entry_game_id.connect("changed", self.__validate_settings)
         self.btn_executable.connect("clicked", self.__choose_executable)
         self.btn_add_program.connect(
-            "clicked", lambda *_args: self.__choose_executable(callback=self.__add_program)
+            "clicked",
+            lambda *_args: self.__choose_executable(callback=self.__add_program),
         )
         for program in game.programs:
             self.__add_program_row(program)
@@ -1595,26 +1596,44 @@ class UmuGameDialog(Adw.Dialog):
         self.__validate_settings()
 
     def __add_program_row(self, program):
-        row = Adw.ExpanderRow(title=program.name, subtitle=program.executable.name,
-                              use_markup=False)
+        row = Adw.ExpanderRow(
+            title=program.name, subtitle=program.executable.name, use_markup=False
+        )
         name = Adw.EntryRow(title=_("Name"), text=program.name)
-        arguments = Adw.EntryRow(title=_("Arguments"), text=shlex.join(program.arguments))
-        executable = Adw.ActionRow(title=_("Executable"), use_markup=False,
-                                   subtitle=str(program.executable))
-        change = Gtk.Button(icon_name="document-open-symbolic", valign=Gtk.Align.CENTER,
-                            tooltip_text=_("Choose Executable"))
+        arguments = Adw.EntryRow(
+            title=_("Arguments"), text=shlex.join(program.arguments)
+        )
+        executable = Adw.ActionRow(
+            title=_("Executable"), use_markup=False, subtitle=str(program.executable)
+        )
+        change = Gtk.Button(
+            icon_name="document-open-symbolic",
+            valign=Gtk.Align.CENTER,
+            tooltip_text=_("Choose Executable"),
+        )
         change.add_css_class("flat")
-        change.connect("clicked", lambda *_args: self.__choose_executable(
-            callback=lambda path: self.__set_program_executable(row, executable, path)
-        ))
+        change.connect(
+            "clicked",
+            lambda *_args: self.__choose_executable(
+                callback=lambda path: self.__set_program_executable(
+                    row, executable, path
+                )
+            ),
+        )
         executable.add_suffix(change)
         executable.set_activatable_widget(change)
-        remove = Gtk.Button(icon_name="edit-delete-symbolic", valign=Gtk.Align.CENTER,
-                            tooltip_text=_("Remove Program"))
+        remove = Gtk.Button(
+            icon_name="edit-delete-symbolic",
+            valign=Gtk.Align.CENTER,
+            tooltip_text=_("Remove Program"),
+        )
         remove.add_css_class("flat")
         remove.connect("clicked", lambda *_args: self.__remove_program(row))
-        launch = Gtk.Button(icon_name="media-playback-start-symbolic",
-                            valign=Gtk.Align.CENTER, tooltip_text=_("Run Program"))
+        launch = Gtk.Button(
+            icon_name="media-playback-start-symbolic",
+            valign=Gtk.Align.CENTER,
+            tooltip_text=_("Run Program"),
+        )
         launch.add_css_class("flat")
         launch.set_sensitive(self.game.state == "ready")
         launch.connect("clicked", lambda *_args: self.__run_program(row))

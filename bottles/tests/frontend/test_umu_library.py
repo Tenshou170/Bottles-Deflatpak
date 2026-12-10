@@ -1,3 +1,4 @@
+# ruff: noqa: E402
 import os
 from types import SimpleNamespace
 from unittest.mock import Mock

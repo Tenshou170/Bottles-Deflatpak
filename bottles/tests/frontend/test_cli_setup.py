@@ -173,7 +173,9 @@ def test_umu_run_launches_another_executable_without_editing_game(
     tool.touch()
     arguments = ("--profile", "Two words")
     game = repository.update(
-        game, state="ready", sandbox=True,
+        game,
+        state="ready",
+        sandbox=True,
         programs=(UmuLaunchEntry("Mods", tool, arguments),),
     )
     launched = []
@@ -184,10 +186,20 @@ def test_umu_run_launches_another_executable_without_editing_game(
     )
     monkeypatch.setattr(cli, "Manager", lambda **_kwargs: manager)
     monkeypatch.setattr(cli.EventManager, "wait", lambda _event: None)
-    target = ["--program", "Mods"] if saved else [
-        "--executable", str(tool), "--arg=--profile", "--arg", "Two words",
-    ]
-    monkeypatch.setattr(cli.sys, "argv", ["bottles-cli", "umu", "run", "--game", "Game", *target])
+    target = (
+        ["--program", "Mods"]
+        if saved
+        else [
+            "--executable",
+            str(tool),
+            "--arg=--profile",
+            "--arg",
+            "Two words",
+        ]
+    )
+    monkeypatch.setattr(
+        cli.sys, "argv", ["bottles-cli", "umu", "run", "--game", "Game", *target]
+    )
 
     with pytest.raises(SystemExit) as error:
         cli.CLI()
@@ -198,7 +210,11 @@ def test_umu_run_launches_another_executable_without_editing_game(
     assert selected.executable == tool
     assert selected.arguments == arguments
     assert selected.working_directory == tool.parent
-    assert (selected.id, selected.prefix, selected.sandbox) == (game.id, game.prefix, True)
+    assert (selected.id, selected.prefix, selected.sandbox) == (
+        game.id,
+        game.prefix,
+        True,
+    )
     assert repository.load(game.id) == game
 
 

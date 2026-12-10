@@ -8,8 +8,11 @@ from bottles.backend.wine.regkeys import RegKeys
 
 @pytest.mark.parametrize(
     ("output", "enabled"),
-    [("", False), ("DisableHidraw    REG_DWORD    0x0", False),
-     ("DisableHidraw    REG_DWORD    0x1", True)],
+    [
+        ("", False),
+        ("DisableHidraw    REG_DWORD    0x0", False),
+        ("DisableHidraw    REG_DWORD    0x1", True),
+    ],
 )
 def test_controller_compatibility_reads_winebus_value(output, enabled):
     from bottles.backend.models.result import Result
@@ -30,8 +33,10 @@ def test_controller_compatibility_changes_only_disable_hidraw(enabled, value):
     keys.reg.import_bundle = Mock()
 
     assert keys.set_xinput_compatibility(enabled) is keys.reg.import_bundle.return_value
-    keys.reg.import_bundle.assert_called_once_with({
-        r"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\winebus": [
-            {"value": "DisableHidraw", "key_type": "dword", "data": value},
-        ],
-    })
+    keys.reg.import_bundle.assert_called_once_with(
+        {
+            r"HKEY_LOCAL_MACHINE\System\CurrentControlSet\Services\winebus": [
+                {"value": "DisableHidraw", "key_type": "dword", "data": value},
+            ],
+        }
+    )

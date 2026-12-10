@@ -446,25 +446,30 @@ def test_game_settings_save_and_launch_additional_program(monkeypatch, tmp_path)
     game = repository.update(game, state="ready")
     launches = []
     executor = SimpleNamespace(run=launches.append, wait=lambda _game: 0)
-    catalog = SimpleNamespace(list_choices=lambda **_kwargs: (), pin_value=lambda value: value)
+    catalog = SimpleNamespace(
+        list_choices=lambda **_kwargs: (), pin_value=lambda value: value
+    )
     window = SimpleNamespace(
         manager=SimpleNamespace(
-            umu_repository=repository, umu_proton_catalog=catalog,
+            umu_repository=repository,
+            umu_proton_catalog=catalog,
             get_umu_executor=lambda: executor,
         ),
         settings=SimpleNamespace(get_string=lambda _key: "bottles"),
         show_toast=lambda _message: None,
         update_umu_views=lambda: None,
     )
-    monkeypatch.setattr(umu_module, "LibraryManager", lambda: SimpleNamespace(
-        sync_umu_game=lambda _game: None
-    ))
+    monkeypatch.setattr(
+        umu_module,
+        "LibraryManager",
+        lambda: SimpleNamespace(sync_umu_game=lambda _game: None),
+    )
     monkeypatch.setattr(umu_module, "RunAsync", lambda run, callback: callback(run()))
     dialog = umu_module.UmuGameDialog(window, game)
     tool = tmp_path / "Mod Organizer.exe"
     tool.touch()
     dialog._UmuGameDialog__add_program(tool)
-    row, = dialog.program_rows
+    (row,) = dialog.program_rows
     name, arguments, _path = dialog.program_rows[row]
     name.set_text("Mods")
     arguments.set_text('--profile "Two words"')
@@ -480,7 +485,7 @@ def test_game_settings_save_and_launch_additional_program(monkeypatch, tmp_path)
     assert saved.programs[0].arguments == ("--profile", "Two words")
 
     dialog = umu_module.UmuGameDialog(window, saved)
-    row, = dialog.program_rows
+    (row,) = dialog.program_rows
     dialog._UmuGameDialog__remove_program(row)
     dialog.btn_save.emit("clicked")
     assert repository.load(game.id).programs == ()

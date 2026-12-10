@@ -522,7 +522,11 @@ class CLI:
             if action == "run":
                 if self.args.program:
                     program = next(
-                        (item for item in game.programs if item.name == self.args.program),
+                        (
+                            item
+                            for item in game.programs
+                            if item.name == self.args.program
+                        ),
                         None,
                     )
                     if program is None:

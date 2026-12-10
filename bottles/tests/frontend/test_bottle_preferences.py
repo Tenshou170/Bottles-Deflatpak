@@ -412,7 +412,9 @@ def test_runner_switch_finishes_without_a_steam_runtime_handler(monkeypatch):
     monkeypatch.setattr(
         bottle_preferences,
         "RunAsync",
-        lambda _func, callback, **_kwargs: callback(Result(True, data={"config": config})),
+        lambda _func, callback, **_kwargs: callback(
+            Result(True, data={"config": config})
+        ),
     )
 
     PreferencesView._PreferencesView__set_runner(view)
@@ -439,9 +441,17 @@ def test_gaming_settings_visibility(environment, hide, override, visible):
     from bottles.frontend.views.bottle_preferences import PreferencesView
 
     rows = (
-        "combo_d7vk", "combo_vkd3d", "combo_latencyflex", "row_vkbasalt",
-        "row_lsfg_vk", "row_gamescope", "spin_frame_rate_limit",
-        "row_mangohud", "row_gamemode", "row_vmtouch", "row_steam_runtime",
+        "combo_d7vk",
+        "combo_vkd3d",
+        "combo_latencyflex",
+        "row_vkbasalt",
+        "row_lsfg_vk",
+        "row_gamescope",
+        "spin_frame_rate_limit",
+        "row_mangohud",
+        "row_gamemode",
+        "row_vmtouch",
+        "row_steam_runtime",
     )
     view = SimpleNamespace(
         config=BottleConfig(Environment=environment, Show_Gaming_Settings=override),
@@ -458,7 +468,9 @@ def test_gaming_settings_visibility(environment, hide, override, visible):
     view.switch_gaming_settings.set_active.assert_called_once_with(visible)
     for name in rows:
         getattr(view, name).set_visible.assert_called_once_with(visible)
-    view.combo_dxvk.set_visible.assert_called_once_with(visible and environment != "Steam")
+    view.combo_dxvk.set_visible.assert_called_once_with(
+        visible and environment != "Steam"
+    )
 
 
 def test_arabic_is_available_for_bottles():
@@ -475,7 +487,9 @@ def test_gaming_settings_switch_updates_and_saves_the_bottle(monkeypatch, tmp_pa
     from bottles.frontend.views import bottle_preferences
     from bottles.frontend.views.bottle_preferences import PreferencesView
 
-    monkeypatch.setattr(bottle_preferences.RuntimeManager, "get_runtimes", lambda *_: [])
+    monkeypatch.setattr(
+        bottle_preferences.RuntimeManager, "get_runtimes", lambda *_: []
+    )
     monkeypatch.setattr(bottle_preferences.GPUUtils, "is_gpu", lambda *_: False)
     monkeypatch.setattr(bottle_preferences.VulkanUtils, "check_support", lambda: True)
     settings = Gio.Settings.new(APP_ID)
@@ -509,12 +523,22 @@ def test_arabic_wine_locale_replaces_inherited_host_locale(monkeypatch, tmp_path
     from bottles.backend.wine import winecommand
 
     monkeypatch.setenv("LC_ALL", "en_US.UTF-8")
-    monkeypatch.setattr(winecommand.GPUUtils, "get_gpu", lambda _self: {
-        "prime": {"discrete": None, "integrated": None}, "vendors": {},
-    })
+    monkeypatch.setattr(
+        winecommand.GPUUtils,
+        "get_gpu",
+        lambda _self: {
+            "prime": {"discrete": None, "integrated": None},
+            "vendors": {},
+        },
+    )
     monkeypatch.setattr(winecommand.DisplayUtils, "check_nvidia_device", lambda: None)
-    config = BottleConfig(Name="Test", Path=str(tmp_path), Custom_Path=True,
-                          Language="ar_SA", Runner="sys-wine")
+    config = BottleConfig(
+        Name="Test",
+        Path=str(tmp_path),
+        Custom_Path=True,
+        Language="ar_SA",
+        Runner="sys-wine",
+    )
     config.Parameters.use_runtime = False
     config.Parameters.use_eac_runtime = False
     config.Parameters.use_be_runtime = False
@@ -546,7 +570,8 @@ def test_ntsync_warning_explains_fsync_fallback(
         bottle_preferences.WineCommand, "get_runner_info", lambda _config: ("wine", "")
     )
     monkeypatch.setattr(
-        bottle_preferences, "is_ntsync_available",
+        bottle_preferences,
+        "is_ntsync_available",
         lambda runner=None: available if runner else device_available,
     )
     indicator = Mock()

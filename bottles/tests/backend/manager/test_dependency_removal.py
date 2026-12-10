@@ -138,7 +138,9 @@ def test_dependency_removal_keeps_state_until_all_uninstallers_finish(
 
 
 @pytest.mark.parametrize("registered", [False, True])
-def test_dependency_removal_uses_catalog_uninstaller_for_older_install(monkeypatch, registered):
+def test_dependency_removal_uses_catalog_uninstaller_for_older_install(
+    monkeypatch, registered
+):
     name = "Microsoft .NET Framework 4.8.1"
     config = BottleConfig(
         Name="Bottle",
@@ -149,7 +151,9 @@ def test_dependency_removal_uses_catalog_uninstaller_for_older_install(monkeypat
     listing = f"{{sdk}}|||{name} SDK\n"
     if registered:
         listing += f"{{dotnet}}|||{name}\n"
-    monkeypatch.setattr(Uninstaller, "launch", lambda *_args, **_kwargs: Result(True, data=listing))
+    monkeypatch.setattr(
+        Uninstaller, "launch", lambda *_args, **_kwargs: Result(True, data=listing)
+    )
     monkeypatch.setattr(
         Uninstaller,
         "from_uuid",
@@ -157,7 +161,9 @@ def test_dependency_removal_uses_catalog_uninstaller_for_older_install(monkeypat
     )
     manager = SimpleNamespace(update_config=lambda *_args, **_kwargs: None)
 
-    result = Manager.remove_dependency(manager, config, ("dotnet481", {"Uninstaller": name}))
+    result = Manager.remove_dependency(
+        manager, config, ("dotnet481", {"Uninstaller": name})
+    )
 
     assert result.ok is registered
     assert removed == (["{dotnet}"] if registered else [])

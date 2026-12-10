@@ -1,5 +1,8 @@
 {
-  pkgs ? import <nixpkgs> { },
+  pkgs ? import <nixpkgs> {
+    # lsfg-vk is unfree (cc-by-nc-nd-4.0); the flake sets this too.
+    config.allowUnfree = true;
+  },
 }:
 
 let

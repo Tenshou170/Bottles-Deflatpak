@@ -119,9 +119,13 @@ class UmuLaunchEntry:
     def from_dict(cls, data: object) -> "UmuLaunchEntry":
         if not isinstance(data, Mapping):
             raise UmuModelError("Invalid program")
+        name = data.get("name")
+        executable = data.get("executable")
+        if not isinstance(name, str) or not isinstance(executable, (str, Path)):
+            raise UmuModelError("Invalid program")
         return cls(
-            name=data.get("name"),
-            executable=data.get("executable"),
+            name=name,
+            executable=Path(executable),
             arguments=data.get("arguments", ()),
         )
 
@@ -263,7 +267,9 @@ class UmuGame:
             "environment": values.pop("environment", {}),
             "sandbox": values.pop("sandbox", False),
             "share_net": values.pop("share_net", False),
-            "programs": tuple(UmuLaunchEntry.from_dict(program) for program in programs),
+            "programs": tuple(
+                UmuLaunchEntry.from_dict(program) for program in programs
+            ),
         }
         return cls(**known, extra=values)
 

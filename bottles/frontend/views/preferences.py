@@ -279,7 +279,9 @@ class PreferencesWindow(Adw.PreferencesDialog):
 
         self.__sync_font_scale_selection()
         self.settings.bind(
-            "hide-gaming-settings", self.switch_hide_gaming_settings, "active",
+            "hide-gaming-settings",
+            self.switch_hide_gaming_settings,
+            "active",
             Gio.SettingsBindFlags.DEFAULT,
         )
         self.settings.bind(

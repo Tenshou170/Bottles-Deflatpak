@@ -46,7 +46,9 @@ class Uninstaller(WineProgram):
             if not separator:
                 continue
             candidate = display_name.strip().casefold()
-            match = name.casefold() == candidate if exact else name.casefold() in candidate
+            match = (
+                name.casefold() == candidate if exact else name.casefold() in candidate
+            )
             if match:
                 matches.append(uuid.strip())
         matches.reverse()
