@@ -1,9 +1,12 @@
-from bottles.backend.logger import Logger
-from bottles.backend.wine.wineprogram import WineProgram
-from bottles.backend.wine.wineserver import WineServer
-
 import os
 import signal
+
+from bottles.backend.logger import Logger
+from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils.steam import SteamUtils
+from bottles.backend.wine.winecommand import WineCommand
+from bottles.backend.wine.wineprogram import WineProgram
+from bottles.backend.wine.wineserver import WineServer
 
 logging = Logger()
 
@@ -79,6 +82,26 @@ class WineBoot(WineProgram):
         return self.send_status(3)
 
     def init(self):
+        runner_path = (
+            self.config.RunnerPath
+            if self.config.Environment == "Steam"
+            else ManagerUtils.get_runner_path(self.config.Runner)
+        )
+        if SteamUtils.is_proton(runner_path):
+            return self._init_proton()
+        return self._init_wine()
+
+    def _init_proton(self):
+        # Proton seeds default_pfx through its entrypoint, not wineboot.
+        return WineCommand(
+            self.config,
+            command="cmd.exe /c exit 0",
+            minimal=True,
+            communicate=True,
+            force_proton_script=True,
+        ).run()
+
+    def _init_wine(self):
         return self.send_status(4)
 
     def end_session(self):
