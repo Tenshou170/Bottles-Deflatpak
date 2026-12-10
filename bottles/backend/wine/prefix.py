@@ -8,9 +8,7 @@ class PrefixLayout:
         self.bottle_path = Path(bottle_path)
 
     @classmethod
-    def for_runner(
-        cls, bottle_path: str | Path, runner_path: str
-    ) -> "PrefixLayout":
+    def for_runner(cls, bottle_path: str | Path, runner_path: str) -> "PrefixLayout":
         if SteamUtils.is_proton(runner_path):
             return ProtonPrefixLayout(bottle_path)
         return WinePrefixLayout(bottle_path)
