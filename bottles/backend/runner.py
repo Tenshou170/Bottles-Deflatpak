@@ -64,11 +64,25 @@ class Runner:
         # kill wineserver after update
         wineboot.kill(force_if_stalled=True)
 
-        bottle_path = ManagerUtils.get_bottle_path(config)
+        bottle_path = str(ManagerUtils.get_wine_prefix_path(config))
         existing_profiles = WineUtils.get_user_profile_ids(bottle_path)
         if existing_profiles is None:
             logging.error("Could not inspect the bottle user profiles.")
             return Result(status=False, data={"config": config})
+
+        runner_path = ManagerUtils.get_runner_path(runner)
+        target_is_proton = SteamUtils.is_proton(runner_path)
+        bottle_root = ManagerUtils.get_bottle_path(config)
+        try:
+            prefix_path = (
+                SteamUtils.prepare_proton_prefix(bottle_root)
+                if target_is_proton
+                else SteamUtils.prepare_wine_prefix(bottle_root)
+            )
+        except OSError as error:
+            message = f"Failed to prepare prefix for runner {runner}: {error}"
+            logging.error(message)
+            return Result(False, data={"config": config}, message=message)
 
         # update bottle config
         up_config = manager.update_config(
@@ -77,7 +91,7 @@ class Runner:
 
         # perform a prefix update
         wineboot.update()
-        if not WineUtils.unlink_user_profile_links(bottle_path, existing_profiles):
+        if not WineUtils.unlink_user_profile_links(str(prefix_path), existing_profiles):
             logging.error("Could not unlink the new bottle user profile.")
             return Result(status=False, data={"config": up_config})
 
@@ -99,9 +113,7 @@ class Runner:
         the host system. There are some exceptions, like the Soda and Wine-GE runners,
         which are built to work without the Steam Runtime.
         """
-        if SteamUtils.is_proton(
-            ManagerUtils.get_runner_path(runner)
-        ) and RuntimeManager.get_runtimes("steam"):
+        if target_is_proton and RuntimeManager.get_runtimes("steam"):
             up_config = manager.update_config(
                 up_config, "use_steam_runtime", True, "Parameters"
             ).data["config"]

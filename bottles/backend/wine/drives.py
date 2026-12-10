@@ -10,7 +10,7 @@ logging = Logger()
 class Drives:
     def __init__(self, config: BottleConfig):
         self.config = config
-        bottle = ManagerUtils.get_bottle_path(self.config)
+        bottle = str(ManagerUtils.get_wine_prefix_path(self.config))
         self.dosdevices_path = os.path.join(bottle, "dosdevices")
 
     def get_all(self):

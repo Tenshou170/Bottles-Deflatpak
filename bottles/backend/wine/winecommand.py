@@ -420,6 +420,7 @@ class WineCommand:
         forced_dll_overrides: Optional[str] = None,
         capture_exit_code: bool = False,
         capture_stderr: bool = False,
+        force_proton_script: bool = False,
     ):
         _environment = environment.copy()
         self.config = self._get_config(config)
@@ -439,6 +440,7 @@ class WineCommand:
         self.cwd = self._get_cwd(cwd)
         self.umu_id = umu_id
         self.umu_store = umu_store
+        self.force_proton_script = force_proton_script
         self.proton_script: Optional[str] = None
         self.umu_proton_path: Optional[str] = None
         self.runner, self.runner_runtime = self._get_runner_info()
@@ -467,7 +469,10 @@ class WineCommand:
         self, command: str, arguments: str
     ) -> tuple[str, str]:
         temp_dir = os.path.join(
-            ManagerUtils.get_bottle_path(self.config), "drive_c", "windows", "temp"
+            str(ManagerUtils.get_wine_prefix_path(self.config)),
+            "drive_c",
+            "windows",
+            "temp",
         )
         os.makedirs(temp_dir, exist_ok=True)
         batch = tempfile.NamedTemporaryFile(
@@ -583,8 +588,14 @@ class WineCommand:
 
         if SteamUtils.is_proton(runner_path):
             proton_path = runner_path
-            SteamUtils.sync_proton_vkd3d(runner_path, bottle, arch)
-            SteamUtils.sync_proton_fonts(runner_path, bottle)
+            if config.Environment == "Steam":
+                bottle = str(SteamUtils.proton_data_path(bottle))
+            wine_prefix = SteamUtils.prepare_proton_prefix(bottle)
+            if (wine_prefix / "system.reg").is_file() and (
+                wine_prefix / "user.reg"
+            ).is_file():
+                SteamUtils.sync_proton_vkd3d(runner_path, str(wine_prefix), arch)
+                SteamUtils.sync_proton_fonts(runner_path, str(wine_prefix))
             runner_path = SteamUtils.get_dist_directory(runner_path)
 
         # Clean some env variables which can cause trouble
@@ -611,7 +622,7 @@ class WineCommand:
                     logging.warning(f"Ignoring malformed environment variable {key!r}")
                     continue
                 env.add(key, value, override=True)
-        if SteamUtils.is_proton(ManagerUtils.get_runner_path(config.Runner)):
+        if proton_path:
             env.add("STEAM_COMPAT_DATA_PATH", bottle, override=True)
             env.add(
                 "STEAM_COMPAT_CLIENT_INSTALL_PATH",
@@ -652,6 +663,35 @@ class WineCommand:
 
             for e in environment:
                 env.add(e, environment[e], override=True)
+
+        host_environment = os.environ
+        host_variables = (
+            "HOME",
+            "USER",
+            "USERNAME",
+            "LOGNAME",
+            "XDG_CONFIG_HOME",
+            "XDG_DATA_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_STATE_HOME",
+            "XDG_CONFIG_DIRS",
+            "XDG_DATA_DIRS",
+            "XDG_RUNTIME_DIR",
+            "XDG_CURRENT_DESKTOP",
+            "DESKTOP_SESSION",
+            "XDG_SESSION_TYPE",
+            "DBUS_SESSION_BUS_ADDRESS",
+            "DISPLAY",
+            "WAYLAND_DISPLAY",
+            "XAUTHORITY",
+        )
+        env.add("BOTTLES_HOST_ENV_VALID", "1", override=True)
+        for variable in host_variables:
+            env.add(
+                f"BOTTLES_HOST_{variable}",
+                host_environment.get(variable, ""),
+                override=True,
+            )
 
         ManagerUtils.ensure_browser_helpers(runner_path)
         current_path = os.environ.get("PATH", "/usr/bin:/bin")
@@ -903,7 +943,15 @@ class WineCommand:
 
         if not return_steam_env:
             # Wine prefix
-            env.add("WINEPREFIX", bottle, override=True)
+            if proton_path:
+                prefix = (
+                    bottle
+                    if self.umu_proton_path
+                    else str(SteamUtils.proton_prefix_path(bottle))
+                )
+            else:
+                prefix = bottle
+            env.add("WINEPREFIX", prefix, override=True)
             # Wine arch
             env.add("WINEARCH", arch)
 
@@ -934,7 +982,10 @@ class WineCommand:
                     share_gpu=False,
                 )
             SteamUtils.prepare_proton_fsr4(
-                proton_path, bottle, resolved_env, proton_sandbox
+                proton_path,
+                str(SteamUtils.proton_prefix_path(bottle)),
+                resolved_env,
+                proton_sandbox,
             )
 
         return resolved_env
@@ -963,14 +1014,14 @@ class WineCommand:
 
     @staticmethod
     def _resolve_runner(
-        config: BottleConfig,
+        config: BottleConfig, force_proton_script: bool = False
     ) -> tuple[str, str, Optional[str], Optional[str]]:
         """
         Resolve the runner command for a config.
 
         Returns the runner command, its runtime, the Proton script to wrap the
-        command with (when the runner ships one and Proton scripts are enabled)
-        and the Proton root to hand over to umu-run.
+        command with (when enabled, or required for prefix initialization) and
+        the Proton root to hand over to umu-run.
         """
         runner = ManagerUtils.get_runner_path(config.Runner)
         arch = config.Arch
@@ -1001,7 +1052,9 @@ class WineCommand:
                 return runner, "", None, umu_proton_path
 
             _proton_script = os.path.join(runner, "proton")
-            if os.path.isfile(_proton_script) and config.Parameters.use_proton_scripts:
+            if os.path.isfile(_proton_script) and (
+                config.Parameters.use_proton_scripts or force_proton_script
+            ):
                 proton_script = shlex.quote(_proton_script)
 
             runner = os.path.join(SteamUtils.get_dist_directory(runner), "bin/wine")
@@ -1034,7 +1087,7 @@ class WineCommand:
 
     def _get_runner_info(self) -> tuple[str, str]:
         runner, runner_runtime, proton_script, umu_proton_path = self._resolve_runner(
-            self.config
+            self.config, self.force_proton_script
         )
         self.proton_script = proton_script
         self.umu_proton_path = umu_proton_path
@@ -1419,6 +1472,7 @@ raise SystemExit(status if status >= 0 else 128 - status)
             envs=self.env,
             chdir=chdir,
             clear_env=True,
+            track_prefix=bottle_path,
             share_paths_rw=share_paths_rw,
             share_paths_ro=[p for p in share_paths_ro if p],
             share_net=self.config.Sandbox.share_net,

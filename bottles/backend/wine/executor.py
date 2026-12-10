@@ -467,7 +467,10 @@ class WineExecutor:
 
         try:
             fonts_dir = os.path.join(
-                ManagerUtils.get_bottle_path(self.config), "drive_c", "windows", "Fonts"
+                str(ManagerUtils.get_wine_prefix_path(self.config)),
+                "drive_c",
+                "windows",
+                "Fonts",
             )
             stamp_file = os.path.join(
                 ManagerUtils.get_bottle_path(self.config), ".fonts_stamp"

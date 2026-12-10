@@ -221,7 +221,7 @@ class DLLComponent:
         self, config: BottleConfig, path: str, dll: str, remove: bool = False
     ):
         dll_name = dll.split("/")[-1]
-        bottle = ManagerUtils.get_bottle_path(config)
+        bottle = str(ManagerUtils.get_wine_prefix_path(config))
         bottle = os.path.join(bottle, "drive_c", "windows")
         source = os.path.join(self.base_path, path, dll)
         path = self.__get_sys_path(config, path)

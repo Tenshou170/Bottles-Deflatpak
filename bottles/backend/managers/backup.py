@@ -38,6 +38,7 @@ from bottles.backend.models.result import Result
 from bottles.backend.state import Task, TaskManager
 from bottles.backend.utils import yaml
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.wine.wineserver import WineServer
 
 logging = Logger()
@@ -177,6 +178,13 @@ class BackupManager:
         "userdef.reg",
         "bottle.yml",
     )
+    _PROTON_DUPLICATE_ITEMS = (
+        os.path.join("pfx", "drive_c"),
+        os.path.join("pfx", "system.reg"),
+        os.path.join("pfx", "user.reg"),
+        os.path.join("pfx", "userdef.reg"),
+        "bottle.yml",
+    )
     _BOTTLE_PATH_TOKEN = "%BOTTLE_PATH%"
     _PROGRAM_BACKUP_PATTERN = re.compile(r"^\d{8}-\d{6}-\d{6}$")
     _program_backup_locks: ClassVar[dict[str, Lock]] = {}
@@ -193,6 +201,14 @@ class BackupManager:
     @staticmethod
     def _program_backup_timestamp() -> str:
         return datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+
+    @staticmethod
+    def _duplicate_items(config: BottleConfig) -> tuple[str, ...]:
+        if config.Environment != "Steam" and SteamUtils.is_proton(
+            ManagerUtils.get_runner_path(config.Runner)
+        ):
+            return BackupManager._PROTON_DUPLICATE_ITEMS
+        return BackupManager._DUPLICATE_ITEMS
 
     @classmethod
     def _get_program_backup_lock(cls, path: str) -> Lock:
@@ -992,7 +1008,7 @@ class BackupManager:
             )
         try:
             required = 0
-            for item in BackupManager._DUPLICATE_ITEMS:
+            for item in BackupManager._duplicate_items(config):
                 path = os.path.join(source_path, item)
                 if os.path.isdir(path):
                     for directory, _dirs, files in os.walk(path):
@@ -1058,9 +1074,10 @@ class BackupManager:
         try:
             os.makedirs(destination_path)
             destination_created = True
-            for item in BackupManager._DUPLICATE_ITEMS:
+            for item in BackupManager._duplicate_items(config):
                 source_item = os.path.join(source_path, item)
                 destination_item = os.path.join(destination_path, item)
+                os.makedirs(os.path.dirname(destination_item), exist_ok=True)
                 if os.path.isdir(source_item):
                     shutil.copytree(
                         source_item,

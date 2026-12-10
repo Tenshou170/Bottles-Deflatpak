@@ -55,7 +55,7 @@ def trace_command(config, wine, cwd):
         raise RuntimeError("The selected runner does not include Eagle tracing")
     wine = shlex.split(wine)[0]
     executable = os.path.join(os.path.dirname(os.path.dirname(wine)), "bin", "eagle")
-    prefix = ManagerUtils.get_bottle_path(config)
+    prefix = str(ManagerUtils.get_wine_prefix_path(config))
     return shlex.join(
         [
             executable,

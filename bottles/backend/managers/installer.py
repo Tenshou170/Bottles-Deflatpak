@@ -235,7 +235,7 @@ class InstallerManager:
     @staticmethod
     def __perform_checks(config, checks: dict):
         """Perform a list of checks"""
-        bottle_path = ManagerUtils.get_bottle_path(config)
+        bottle_path = str(ManagerUtils.get_wine_prefix_path(config))
 
         if files := checks.get("files"):
             for f in files:
@@ -360,7 +360,7 @@ class InstallerManager:
             return []
 
         drive_c = os.path.realpath(
-            os.path.join(ManagerUtils.get_bottle_path(config), "drive_c")
+            os.path.join(str(ManagerUtils.get_wine_prefix_path(config)), "drive_c")
         )
         pattern = os.path.abspath(os.path.join(drive_c, path))
 
@@ -483,7 +483,7 @@ class InstallerManager:
         for command in commands:
             skip_paths = command.get("skip_if_files_exist", [])
             if skip_paths:
-                bottle = ManagerUtils.get_bottle_path(config)
+                bottle = str(ManagerUtils.get_wine_prefix_path(config))
                 drive_c = os.path.realpath(os.path.join(bottle, "drive_c"))
                 if all(
                     os.path.commonpath(
@@ -579,7 +579,7 @@ class InstallerManager:
     ):
         placeholders = {
             "!bottle_path": ManagerUtils.get_bottle_path(config),
-            "!bottle_drive": f"{ManagerUtils.get_bottle_path(config)}/drive_c",
+            "!bottle_drive": (f"{ManagerUtils.get_wine_prefix_path(config)}/drive_c"),
             "!bottle_name": config.Name,
             "!bottle_arch": config.Arch,
         }
@@ -618,7 +618,6 @@ class InstallerManager:
 
     @staticmethod
     def __step_update_config(config: BottleConfig, step: dict):
-        bottle = ManagerUtils.get_bottle_path(config)
         conf_path = step.get("path")
         conf_type = step.get("type")
         del_keys = step.get("del_keys", {})
@@ -626,12 +625,14 @@ class InstallerManager:
 
         if conf_path.startswith("userdir/"):
             try:
-                current_user = WineUtils.get_user_dir(bottle)
+                current_user = WineUtils.get_user_dir(
+                    str(ManagerUtils.get_wine_prefix_path(config))
+                )
             except Exception:
                 current_user = os.getenv("USER") or "steamuser"
             conf_path = conf_path.replace("userdir/", f"drive_c/users/{current_user}/")
 
-        conf_path = f"{bottle}/{conf_path}"
+        conf_path = f"{ManagerUtils.get_wine_prefix_path(config)}/{conf_path}"
         _conf = ConfigManager(config_file=conf_path, config_type=conf_type)
 
         for d in del_keys:
@@ -876,7 +877,7 @@ class InstallerManager:
         return Result(True)
 
     def __register_executable(self, config, executable, skip_missing=False):
-        bottle = ManagerUtils.get_bottle_path(config)
+        bottle = str(ManagerUtils.get_wine_prefix_path(config))
         exec_path = executable.get("path", "")
         if exec_path.startswith("userdir/"):
             _userdir = WineUtils.get_user_dir(bottle)

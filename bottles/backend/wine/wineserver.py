@@ -43,7 +43,7 @@ class WineServer(WineProgram):
 
     def _run(self, args):
         config = self.config
-        bottle = ManagerUtils.get_bottle_path(config)
+        bottle = str(ManagerUtils.get_wine_prefix_path(config))
         runner = ManagerUtils.get_runner_path(config.Runner)
 
         if config.Environment == "Steam":
@@ -103,14 +103,14 @@ class WineServer(WineProgram):
         return self.returncode == 0 and self.wait(timeout=timeout) == 0
 
     def force_kill(self):
-        bottle = ManagerUtils.get_bottle_path(self.config)
+        bottle = ManagerUtils.get_wine_prefix_path(self.config)
 
         # Under a dedicated sandbox the processes are not visible on the host,
         # so kill the tracked sandbox launchers (their process groups) instead.
         if self.config.Parameters.sandbox:
             from bottles.backend.managers.sandbox import SandboxManager
 
-            SandboxManager.terminate_prefix(bottle)
+            SandboxManager.terminate_prefix(ManagerUtils.get_bottle_path(self.config))
             return
 
         procs = ProcUtils.get_by_env(f"WINEPREFIX={bottle}")

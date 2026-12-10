@@ -127,7 +127,9 @@ class VersioningManager:
         task_id = TaskManager.add(task)
         try:
             task.subtitle = _("Calculating...")
-            drive_c_path = os.path.join(bottle_path, "drive_c")
+            drive_c_path = os.path.join(
+                str(ManagerUtils.get_wine_prefix_path(config)), "drive_c"
+            )
             drive_c_size = (
                 FileUtils().get_path_size(
                     drive_c_path,
@@ -313,6 +315,9 @@ class VersioningManager:
             return res
 
         bottle_path = ManagerUtils.get_bottle_path(config)
+        drive_c_path = os.path.join(
+            str(ManagerUtils.get_wine_prefix_path(config)), "drive_c"
+        )
         logging.info(f"Restoring to state: [{state_id}]")
 
         # get bottle and state indexes
@@ -345,7 +350,7 @@ class VersioningManager:
 
         # perform file updates
         for file in remove_files:
-            file_path = "%s/drive_c/%s" % (bottle_path, file["file"])
+            file_path = os.path.join(drive_c_path, file["file"])
             if os.path.exists(file_path):
                 os.remove(file_path)
 
@@ -355,13 +360,13 @@ class VersioningManager:
                 str(state_id),
                 file["file"],
             )
-            target = "%s/drive_c/%s" % (bottle_path, file["file"])
+            target = os.path.join(drive_c_path, file["file"])
             if os.path.exists(source):
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 shutil.copy2(source, target)
 
         for file in edit_files:
-            target = "%s/drive_c/%s" % (bottle_path, file["file"])
+            target = os.path.join(drive_c_path, file["file"])
             for i in search_sources:
                 source = "%s/states/%s/drive_c/%s" % (bottle_path, str(i), file["file"])
                 if os.path.isfile(source):
@@ -403,21 +408,24 @@ class VersioningManager:
     @staticmethod
     def get_index(config: BottleConfig):
         """List all files in a bottle and return as dict."""
-        bottle_path = ManagerUtils.get_bottle_path(config)
+        drive_c_path = os.path.join(
+            str(ManagerUtils.get_wine_prefix_path(config)), "drive_c"
+        )
         cur_index = {"Update_Date": str(datetime.now()), "Files": []}
-        for file in glob("%s/drive_c/**" % bottle_path, recursive=True):
+        for file in glob(f"{drive_c_path}/**", recursive=True):
             if not os.path.isfile(file):
                 continue
 
             if os.path.islink(os.path.dirname(file)):
                 continue
 
-            if file[len(bottle_path) + 9 :].split("/")[0] in ["users"]:
+            relative_path = os.path.relpath(file, drive_c_path)
+            if relative_path.split(os.sep)[0] in ["users"]:
                 continue
 
             cur_index["Files"].append(
                 {
-                    "file": file[len(bottle_path) + 9 :],
+                    "file": relative_path,
                     "checksum": FileUtils().get_checksum(file),
                 }
             )

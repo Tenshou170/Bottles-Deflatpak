@@ -1280,18 +1280,21 @@ class Manager(metaclass=Singleton):
         if not force_update and cache_key in self._programs_cache:
             return self._programs_cache[cache_key]
 
-        bottle = ManagerUtils.get_bottle_path(config)
+        program_prefix = str(ManagerUtils.get_wine_prefix_path(config))
         winepath = WinePath(config)
-        results = glob(f"{bottle}/drive_c/users/*/Desktop/*.lnk", recursive=True)
-        results += glob(
-            f"{bottle}/drive_c/users/*/Start Menu/Programs/**/*.lnk", recursive=True
+        results = glob(
+            f"{program_prefix}/drive_c/users/*/Desktop/*.lnk", recursive=True
         )
         results += glob(
-            f"{bottle}/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs/**/*.lnk",
+            f"{program_prefix}/drive_c/users/*/Start Menu/Programs/**/*.lnk",
             recursive=True,
         )
         results += glob(
-            f"{bottle}/drive_c/users/*/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/**/*.lnk",
+            f"{program_prefix}/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs/**/*.lnk",
+            recursive=True,
+        )
+        results += glob(
+            f"{program_prefix}/drive_c/users/*/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/**/*.lnk",
             recursive=True,
         )
         installed_programs = []
@@ -1384,7 +1387,8 @@ class Manager(metaclass=Singleton):
                 continue
 
             path_check = os.path.join(
-                bottle, executable_path.replace("C:\\", "drive_c\\").replace("\\", "/")
+                program_prefix,
+                executable_path.replace("C:\\", "drive_c\\").replace("\\", "/"),
             )
             if os.path.exists(path_check):
                 if executable_name not in found:
@@ -1584,11 +1588,16 @@ class Manager(metaclass=Singleton):
 
             try:
                 real_path = ManagerUtils.get_bottle_path(config)
-                users_path = os.path.join(real_path, "drive_c", "users")
+                prefix_path = ManagerUtils.get_wine_prefix_path(config)
+                if SteamUtils.is_proton(ManagerUtils.get_runner_path(config.Runner)):
+                    prefix_path = SteamUtils.prepare_proton_prefix(real_path)
+                users_path = os.path.join(prefix_path, "drive_c", "users")
                 if os.path.isdir(users_path) and not os.path.islink(
-                    os.path.join(real_path, "drive_c")
+                    os.path.join(prefix_path, "drive_c")
                 ):
-                    if not WineUtils.ensure_user_profile_alias(real_path):
+                    if not WineUtils.ensure_user_profile_alias(
+                        str(prefix_path), "steamuser"
+                    ):
                         logging.warning(
                             f"Could not prepare user profile aliases for bottle {_name}."
                         )
@@ -2022,14 +2031,22 @@ class Manager(metaclass=Singleton):
             else:
                 cleanup_config.Path = bottle_name_path
 
+        runner_path = ManagerUtils.get_runner_path(runner_name)
+        is_proton = SteamUtils.is_proton(runner_path)
+        bottle_prefix_path = (
+            os.path.join(bottle_complete_path, "pfx")
+            if is_proton
+            else bottle_complete_path
+        )
+
         # define registers that should be awaited
         reg_files = [
-            os.path.join(bottle_complete_path, "system.reg"),
-            os.path.join(bottle_complete_path, "user.reg"),
+            os.path.join(bottle_prefix_path, "system.reg"),
+            os.path.join(bottle_prefix_path, "user.reg"),
         ]
         prefix_files = reg_files + [
             os.path.join(
-                bottle_complete_path,
+                bottle_prefix_path,
                 "drive_c",
                 "windows",
                 "system32",
@@ -2040,8 +2057,10 @@ class Manager(metaclass=Singleton):
         # create the bottle directory
         try:
             os.makedirs(bottle_complete_path)
+            if is_proton:
+                SteamUtils.prepare_proton_prefix(bottle_complete_path)
             # Pre-create drive_c directory and set the case-fold flag
-            bottle_drive_c = os.path.join(bottle_complete_path, "drive_c")
+            bottle_drive_c = os.path.join(bottle_prefix_path, "drive_c")
             os.makedirs(bottle_drive_c)
             FileUtils.chattr_f(bottle_drive_c)
         except:
@@ -2122,6 +2141,18 @@ class Manager(metaclass=Singleton):
         if template:
             log_update(_("Template found, applying…"))
             if TemplateManager.unpack_template(template, config):
+                if is_proton:
+                    try:
+                        SteamUtils.prepare_proton_prefix(bottle_complete_path)
+                    except OSError as error:
+                        logging.error(
+                            f"Failed to prepare Proton prefix: {error}", jn=True
+                        )
+                        return Result(
+                            False,
+                            data={"config": config},
+                            message=_("Failed to prepare the Proton prefix."),
+                        )
                 config.Installed_Dependencies = template["config"][
                     "Installed_Dependencies"
                 ]
@@ -2144,11 +2175,9 @@ class Manager(metaclass=Singleton):
         if cancel_result is not None:
             return cancel_result
 
-        runner_path = ManagerUtils.get_runner_path(config.Runner)
-        is_proton = SteamUtils.is_proton(runner_path)
         profile_user = "steamuser" if is_proton else None
 
-        if not WineUtils.ensure_user_profile_alias(bottle_complete_path, profile_user):
+        if not WineUtils.ensure_user_profile_alias(bottle_prefix_path, profile_user):
             message = _("Failed to prepare the bottle user profile.")
             logging.error(message, jn=True)
             log_update(message)
@@ -2181,7 +2210,7 @@ class Manager(metaclass=Singleton):
         if cancel_result is not None:
             return cancel_result
 
-        if not WineUtils.unlink_user_profile_links(bottle_complete_path):
+        if not WineUtils.unlink_user_profile_links(bottle_prefix_path):
             logging.error("Could not sandbox the bottle user directory.", jn=True)
             message = _("Failed to sandbox the bottle user directory.")
             log_update(message)
@@ -2988,7 +3017,6 @@ class Manager(metaclass=Singleton):
         """
         logging.info(f"Trying to repair the bottle: [{config.Name}]…")
 
-        wineboot = WineBoot(config)
         bottle_path = f"{Paths.bottles}/{config.Name}"
 
         # create new config with path as name and Custom environment
@@ -3004,8 +3032,10 @@ class Manager(metaclass=Singleton):
         if not saved.status:
             return False
 
-        # Execute wineboot in bottle to generate missing files
-        wineboot.init()
+        initialized = WineBoot(new_config).init()
+        if not initialized.ok:
+            logging.error("Failed to initialize the repaired Wine prefix.")
+            return False
 
         # Update bottles
         self.update_bottles()

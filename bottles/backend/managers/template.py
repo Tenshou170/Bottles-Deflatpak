@@ -91,15 +91,18 @@ class TemplateManager:
             "drive_c/ProgramData",
             "drive_c/windows",
         ]
-
         if not os.path.exists(template_path):
             logging.error(f"Template {template_uuid} not found!")
             result = False
 
         for essential in essentials:
-            if not os.path.exists(os.path.join(template_path, essential)):
+            proton_essential = os.path.join("pfx", essential)
+            flat_path = os.path.join(template_path, essential)
+            proton_path = os.path.join(template_path, proton_essential)
+            if not os.path.exists(flat_path) and not os.path.exists(proton_path):
                 logging.error(
-                    f"Template {template_uuid} is missing essential path: {essential}"
+                    f"Template {template_uuid} is missing essential path: "
+                    f"{essential} or {proton_essential}"
                 )
                 result = False
 

@@ -624,7 +624,7 @@ class DependencyManager:
     @staticmethod
     def __get_real_dest(config: BottleConfig, dest: str) -> str | bool:
         """This function return the real destination path."""
-        bottle = ManagerUtils.get_bottle_path(config)
+        bottle = str(ManagerUtils.get_wine_prefix_path(config))
         _dest = dest
 
         if dest.startswith("temp/"):
@@ -712,7 +712,7 @@ class DependencyManager:
             staged = None
             cwd = None
             try:
-                prefix = ManagerUtils.get_bottle_path(config)
+                prefix = str(ManagerUtils.get_wine_prefix_path(config))
                 if not os.path.exists(os.path.join(prefix, "dosdevices", "z:")):
                     temp_dir = os.path.join(prefix, "drive_c", "windows", "temp")
                     os.makedirs(temp_dir, exist_ok=True)
@@ -951,7 +951,7 @@ class DependencyManager:
         """Move fonts to the drive_c/windows/Fonts path."""
         path = step["url"]
         path = path.replace("temp/", f"{Paths.temp}/")
-        bottle_path = ManagerUtils.get_bottle_path(config)
+        bottle_path = str(ManagerUtils.get_wine_prefix_path(config))
 
         for font in step.get("fonts"):
             font_path = f"{bottle_path}/drive_c/windows/Fonts/"

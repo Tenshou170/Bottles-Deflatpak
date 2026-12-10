@@ -31,7 +31,7 @@ class UbisoftConnectManager:
         """
         paths = [
             os.path.join(
-                ManagerUtils.get_bottle_path(config),
+                str(ManagerUtils.get_wine_prefix_path(config)),
                 "drive_c/Program Files (x86)/Ubisoft/Ubisoft Game Launcher/cache/configuration/configurations",
             )
         ]
@@ -64,7 +64,7 @@ class UbisoftConnectManager:
         )
         conf_path = UbisoftConnectManager.find_conf_path(config)
         games_path = os.path.join(
-            ManagerUtils.get_bottle_path(config),
+            str(ManagerUtils.get_wine_prefix_path(config)),
             "drive_c/Program Files (x86)/Ubisoft/Ubisoft Game Launcher/games",
         )
 

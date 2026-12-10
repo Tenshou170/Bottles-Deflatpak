@@ -63,7 +63,12 @@ class NVAPIComponent(DLLComponent):
                     hash_md5.update(chunk)
             return hash_md5.hexdigest()
 
-        nvngx_path_bottle = os.path.join(bottle_path, "drive_c", "windows", "system32")
+        nvngx_path_bottle = os.path.join(
+            str(ManagerUtils.get_wine_prefix_path(bottle_config)),
+            "drive_c",
+            "windows",
+            "system32",
+        )
         nvngx_path_system = get_nvidia_dll_path()
 
         if nvngx_path_system is None:

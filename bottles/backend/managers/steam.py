@@ -78,7 +78,7 @@ class SteamManager:
         if self.is_windows and self.config:
             return [
                 os.path.join(
-                    ManagerUtils.get_bottle_path(self.config),
+                    str(ManagerUtils.get_wine_prefix_path(self.config)),
                     "drive_c/Program Files (x86)/Steam",
                 )
             ]

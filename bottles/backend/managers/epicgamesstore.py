@@ -31,7 +31,7 @@ class EpicGamesStoreManager:
         """
         paths = [
             os.path.join(
-                ManagerUtils.get_bottle_path(config),
+                str(ManagerUtils.get_wine_prefix_path(config)),
                 "drive_c/ProgramData/Epic/UnrealEngineLauncher/LauncherInstalled.dat",
             )
         ]
