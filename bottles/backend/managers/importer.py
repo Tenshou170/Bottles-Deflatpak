@@ -21,6 +21,7 @@ import subprocess
 from datetime import datetime
 from glob import glob
 from gettext import gettext as _
+from pathlib import Path
 
 from bottles.backend.globals import Paths, TrdyPaths
 from bottles.backend.logger import Logger
@@ -37,6 +38,14 @@ class ImportManager:
         self.manager = manager
 
     @staticmethod
+    def _prefix_path(path: str | os.PathLike) -> Path | None:
+        root = Path(path)
+        for prefix in (root / "pfx", root):
+            if (prefix / "drive_c").is_dir():
+                return prefix
+        return None
+
+    @staticmethod
     def search_wineprefixes(selected_paths=None) -> Result:
         """Look and return all 3rd party available wine prefixes"""
         importer_wineprefixes = []
@@ -51,7 +60,7 @@ class ImportManager:
 
         for selected_path in selected_paths or []:
             selected_path = os.path.normpath(selected_path)
-            if os.path.isdir(os.path.join(selected_path, "drive_c")):
+            if ImportManager._prefix_path(selected_path):
                 results.append((selected_path, "Manual"))
             else:
                 try:
@@ -72,8 +81,7 @@ class ImportManager:
             seen.add(wineprefix)
             wineprefix_name = os.path.basename(wineprefix)
 
-            # check the drive_c path exists
-            if os.path.isdir(os.path.join(wineprefix, "drive_c")):
+            if ImportManager._prefix_path(wineprefix):
                 wineprefix_lock = os.path.isfile(
                     os.path.join(wineprefix, "bottle.lock")
                 )
@@ -94,9 +102,13 @@ class ImportManager:
         """Import wineprefix from external manager and convert in a bottle"""
         logging.info(f"Importing wineprefix {wineprefix['Name']} as bottle…")
 
+        source_prefix = self._prefix_path(wineprefix["Path"])
+        if source_prefix is None:
+            return Result(False, message=_("The selected path is not a Wine prefix."))
+
         new_config = BottleConfig()
         new_config.Arch = (
-            WineUtils.get_prefix_arch(wineprefix["Path"]) or new_config.Arch
+            WineUtils.get_prefix_arch(str(source_prefix)) or new_config.Arch
         )
         new_config.Runner = self.manager.get_latest_runner()
         if new_config.Arch == "win32" and not WineUtils.supports_win32_prefix(
@@ -132,7 +144,7 @@ class ImportManager:
                 [
                     "cp",
                     "-a",
-                    os.path.join(wineprefix["Path"], "."),
+                    os.path.join(str(source_prefix), "."),
                     bottle_complete_path,
                 ],
                 check=True,
