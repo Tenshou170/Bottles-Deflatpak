@@ -21,6 +21,7 @@ bottles_sources = [
   'regkeys.py',
   'net.py',
   'msiexec.py',
+  'prefix.py',
   'executor.py',
   'start.py',
   'register.py',
