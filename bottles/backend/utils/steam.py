@@ -47,6 +47,32 @@ class SteamUtils:
     )
 
     @staticmethod
+    def _merge_prefix_entry(
+        source: Path, destination: Path, prefer_source: bool
+    ) -> None:
+        if not os.path.lexists(destination):
+            os.rename(source, destination)
+            return
+
+        source_is_directory = source.is_dir() and not source.is_symlink()
+        destination_is_directory = destination.is_dir() and not destination.is_symlink()
+        if source_is_directory != destination_is_directory:
+            raise OSError(
+                f"Cannot merge conflicting prefix entries: {source} and {destination}"
+            )
+
+        if source_is_directory:
+            for entry in source.iterdir():
+                SteamUtils._merge_prefix_entry(
+                    entry, destination / entry.name, prefer_source
+                )
+            source.rmdir()
+        elif prefer_source:
+            os.replace(source, destination)
+        else:
+            source.unlink()
+
+    @staticmethod
     def proton_data_path(prefix: str | Path) -> Path:
         path = Path(prefix).expanduser()
         return path.parent if path.name == "pfx" else path
@@ -73,9 +99,11 @@ class SteamUtils:
         for name in SteamUtils._PROTON_PREFIX_ENTRIES:
             source = root / name
             destination = pfx / name
-            if os.path.lexists(source) and not os.path.lexists(destination):
+            if os.path.lexists(source):
                 try:
-                    os.rename(source, destination)
+                    SteamUtils._merge_prefix_entry(
+                        source, destination, prefer_source=False
+                    )
                 except FileNotFoundError:
                     pass
 
@@ -97,9 +125,11 @@ class SteamUtils:
         for name in SteamUtils._PROTON_PREFIX_ENTRIES:
             source = pfx / name
             destination = root / name
-            if os.path.lexists(source) and not os.path.lexists(destination):
+            if os.path.lexists(source):
                 try:
-                    os.rename(source, destination)
+                    SteamUtils._merge_prefix_entry(
+                        source, destination, prefer_source=True
+                    )
                 except FileNotFoundError:
                     pass
         try:
