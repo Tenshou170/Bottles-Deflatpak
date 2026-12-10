@@ -33,7 +33,7 @@ from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 from bottles.backend.state import SignalManager, Signals
 from bottles.backend.utils.imagemagick import ImageMagickUtils
-from bottles.backend.utils.steam import SteamUtils
+from bottles.backend.wine.prefix import PrefixLayout
 
 from gi.repository import GLib, Gio
 
@@ -83,7 +83,7 @@ class ManagerUtils:
             bottle_path = ManagerUtils.get_bottle_path(config)
             if config.Environment == "Steam":
                 bottle_path = config.Path
-            elif SteamUtils.is_proton(ManagerUtils.get_runner_path(config.Runner)):
+            else:
                 bottle_path = str(ManagerUtils.get_wine_prefix_path(config))
             path = f"{bottle_path}/drive_c"
         elif component != "":
@@ -127,9 +127,7 @@ class ManagerUtils:
 
         bottle_path = Path(ManagerUtils.get_bottle_path(config))
         runner_path = ManagerUtils.get_runner_path(getattr(config, "Runner", ""))
-        if SteamUtils.is_proton(runner_path):
-            return SteamUtils.proton_prefix_path(bottle_path)
-        return bottle_path
+        return PrefixLayout.for_runner(bottle_path, runner_path).prefix_path
 
     @staticmethod
     def resolve_portal_path(path: str) -> str:

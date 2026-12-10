@@ -3,7 +3,7 @@ import signal
 
 from bottles.backend.logger import Logger
 from bottles.backend.utils.manager import ManagerUtils
-from bottles.backend.utils.steam import SteamUtils
+from bottles.backend.wine.prefix import PrefixLayout
 from bottles.backend.wine.winecommand import WineCommand
 from bottles.backend.wine.wineprogram import WineProgram
 from bottles.backend.wine.wineserver import WineServer
@@ -87,7 +87,10 @@ class WineBoot(WineProgram):
             if self.config.Environment == "Steam"
             else ManagerUtils.get_runner_path(self.config.Runner)
         )
-        if SteamUtils.is_proton(runner_path):
+        prefix_layout = PrefixLayout.for_runner(
+            ManagerUtils.get_bottle_path(self.config), runner_path
+        )
+        if prefix_layout.is_proton:
             return self._init_proton()
         return self._init_wine()
 

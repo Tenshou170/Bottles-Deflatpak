@@ -90,6 +90,7 @@ from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.utils.wine import WineUtils
 from bottles.backend.wine.drives import Drives
+from bottles.backend.wine.prefix import PrefixLayout
 from bottles.backend.wine.reg import Reg
 from bottles.backend.wine.regkeys import RegKeys
 from bottles.backend.wine.uninstaller import Uninstaller
@@ -2032,12 +2033,9 @@ class Manager(metaclass=Singleton):
                 cleanup_config.Path = bottle_name_path
 
         runner_path = ManagerUtils.get_runner_path(runner_name)
-        is_proton = SteamUtils.is_proton(runner_path)
-        bottle_prefix_path = (
-            os.path.join(bottle_complete_path, "pfx")
-            if is_proton
-            else bottle_complete_path
-        )
+        prefix_layout = PrefixLayout.for_runner(bottle_complete_path, runner_path)
+        bottle_prefix_path = str(prefix_layout.prefix_path)
+        bottle_drive_c = os.path.join(bottle_prefix_path, "drive_c")
 
         # define registers that should be awaited
         reg_files = [
@@ -2057,12 +2055,7 @@ class Manager(metaclass=Singleton):
         # create the bottle directory
         try:
             os.makedirs(bottle_complete_path)
-            if is_proton:
-                SteamUtils.prepare_proton_prefix(bottle_complete_path)
-            # Pre-create drive_c directory and set the case-fold flag
-            bottle_drive_c = os.path.join(bottle_prefix_path, "drive_c")
-            os.makedirs(bottle_drive_c)
-            FileUtils.chattr_f(bottle_drive_c)
+            prefix_layout.prepare()
         except:
             logging.error(
                 f"Failed to create bottle directory: {bottle_complete_path}", jn=True
@@ -2108,7 +2101,7 @@ class Manager(metaclass=Singleton):
         config.NVAPI = nvapi_name
         config.LatencyFleX = latencyflex_name
         config.Path = bottle_name_path
-        if path:
+        if bottle_custom_path:
             config.Path = bottle_complete_path
         config.Custom_Path = bottle_custom_path
         config.Environment = environment.capitalize()
@@ -2141,18 +2134,18 @@ class Manager(metaclass=Singleton):
         if template:
             log_update(_("Template found, applying…"))
             if TemplateManager.unpack_template(template, config):
-                if is_proton:
-                    try:
-                        SteamUtils.prepare_proton_prefix(bottle_complete_path)
-                    except OSError as error:
-                        logging.error(
-                            f"Failed to prepare Proton prefix: {error}", jn=True
-                        )
-                        return Result(
-                            False,
-                            data={"config": config},
-                            message=_("Failed to prepare the Proton prefix."),
-                        )
+                try:
+                    prefix_layout.after_template()
+                except OSError as error:
+                    logging.error(
+                        f"Failed to prepare prefix for {runner_name}: {error}",
+                        jn=True,
+                    )
+                    return Result(
+                        False,
+                        data={"config": config},
+                        message=_("Failed to prepare the prefix."),
+                    )
                 config.Installed_Dependencies = template["config"][
                     "Installed_Dependencies"
                 ]
@@ -2161,8 +2154,6 @@ class Manager(metaclass=Singleton):
                 template = None
                 try:
                     shutil.rmtree(bottle_complete_path)
-                    os.makedirs(bottle_drive_c)
-                    FileUtils.chattr_f(bottle_drive_c)
                 except OSError:
                     logging.error(
                         f"Failed to restore bottle directory: {bottle_complete_path}",
@@ -2171,13 +2162,18 @@ class Manager(metaclass=Singleton):
                     log_update(_("Failed to create bottle directory."))
                     return Result(False)
 
+        # Create drive_c only after unpacking a template so a flat Wine
+        # template can be migrated into Proton's pfx/ directory.
+        os.makedirs(bottle_drive_c, exist_ok=True)
+        FileUtils.chattr_f(bottle_drive_c)
+
         cancel_result = check_cancel()
         if cancel_result is not None:
             return cancel_result
 
-        profile_user = "steamuser" if is_proton else None
-
-        if not WineUtils.ensure_user_profile_alias(bottle_prefix_path, profile_user):
+        if not WineUtils.ensure_user_profile_alias(
+            bottle_prefix_path, prefix_layout.profile_user
+        ):
             message = _("Failed to prepare the bottle user profile.")
             logging.error(message, jn=True)
             log_update(message)
@@ -3017,13 +3013,33 @@ class Manager(metaclass=Singleton):
         """
         logging.info(f"Trying to repair the bottle: [{config.Name}]…")
 
-        bottle_path = f"{Paths.bottles}/{config.Name}"
+        bottle_path = ManagerUtils.get_bottle_path(config)
+        has_proton_prefix = os.path.isdir(os.path.join(bottle_path, "pfx", "drive_c"))
+        runner = self.get_latest_runner()
+        if has_proton_prefix:
+            proton_runners = [
+                candidate
+                for candidate in self.runners_available
+                if PrefixLayout.for_runner(
+                    bottle_path, ManagerUtils.get_runner_path(candidate)
+                ).is_proton
+            ]
+            if not proton_runners:
+                logging.error(
+                    "Cannot repair Proton prefix because no Proton runner is available."
+                )
+                return False
+            runner = (
+                config.Runner if config.Runner in proton_runners else proton_runners[0]
+            )
 
-        # create new config with path as name and Custom environment
+        # Preserve the bottle location, architecture, and compatible runner.
         new_config = BottleConfig()
         new_config.Name = config.Name
-        new_config.Runner = self.get_latest_runner()
-        new_config.Path = config.Name
+        new_config.Runner = runner
+        new_config.Arch = config.Arch
+        new_config.Path = config.Path
+        new_config.Custom_Path = config.Custom_Path
         new_config.Environment = "Custom"
         new_config.Creation_Date = str(datetime.now())
         new_config.Update_Date = str(datetime.now())

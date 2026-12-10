@@ -26,6 +26,7 @@ from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.utils.wine import WineUtils
 from bottles.backend.wine.wineboot import WineBoot
+from bottles.backend.wine.prefix import PrefixLayout
 
 if TYPE_CHECKING:
     from bottles.backend.managers.manager import Manager
@@ -71,11 +72,12 @@ class Runner:
             return Result(status=False, data={"config": config})
 
         runner_path = ManagerUtils.get_runner_path(runner)
-        target_is_proton = SteamUtils.is_proton(runner_path)
         bottle_root = ManagerUtils.get_bottle_path(config)
+        target_layout = PrefixLayout.for_runner(bottle_root, runner_path)
+        target_is_proton = target_layout.is_proton
         try:
             prefix_path = (
-                SteamUtils.prepare_proton_prefix(bottle_root)
+                target_layout.prepare()
                 if target_is_proton
                 else SteamUtils.prepare_wine_prefix(bottle_root)
             )
