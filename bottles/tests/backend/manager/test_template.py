@@ -1,6 +1,8 @@
 import shutil
 from threading import Event
 
+import pytest
+
 from bottles.backend.managers import manager as manager_module
 from bottles.backend.managers import template as template_module
 from bottles.backend.managers.manager import Manager
@@ -134,11 +136,13 @@ def test_create_bottle_recovers_from_failed_template(monkeypatch, tmp_path):
     assert (tmp_path / "Fresh" / "drive_c").is_dir()
 
 
-def test_validate_template_does_not_follow_symlinks(monkeypatch, tmp_path):
+@pytest.mark.parametrize("prefix_dir", ["", "pfx"])
+def test_validate_template_does_not_follow_symlinks(monkeypatch, tmp_path, prefix_dir):
     template_uuid = "test-template"
     template_path = tmp_path / template_uuid
-    (template_path / "drive_c/ProgramData").mkdir(parents=True)
-    windows_path = template_path / "drive_c/windows"
+    prefix_path = template_path / prefix_dir
+    (prefix_path / "drive_c/ProgramData").mkdir(parents=True)
+    windows_path = prefix_path / "drive_c/windows"
     windows_path.mkdir()
 
     large_file = windows_path / "system.dat"

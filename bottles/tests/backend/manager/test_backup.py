@@ -147,6 +147,45 @@ def test_duplicate_bottle_preserves_hidden_files(tmp_path):
     ).read_bytes() == b"payload"
 
 
+def test_duplicate_proton_bottle_copies_prefix_tree(monkeypatch, tmp_path):
+    source = tmp_path / "source"
+    prefix = source / "pfx"
+    (prefix / "drive_c/windows/system32").mkdir(parents=True)
+    (prefix / "drive_c/windows/system32/game.dll").write_bytes(b"game")
+    (prefix / "dosdevices").mkdir()
+    (prefix / "dosdevices/c:").symlink_to("../drive_c")
+    (prefix / "system.reg").write_text("system", encoding="utf-8")
+    (prefix / "user.reg").write_text("user", encoding="utf-8")
+    (prefix / "userdef.reg").write_text("userdef", encoding="utf-8")
+    with (source / "bottle.yml").open("w") as config_file:
+        yaml.dump({"Name": "Source", "Path": "Source"}, config_file)
+    monkeypatch.setattr(
+        "bottles.backend.managers.backup.ManagerUtils.get_runner_path",
+        lambda _runner: "/runners/proton",
+    )
+    monkeypatch.setattr(
+        "bottles.backend.managers.backup.SteamUtils.is_proton",
+        lambda _runner: True,
+    )
+
+    result = BackupManager._duplicate_bottle_directory(
+        BottleConfig(Name="Source", Path="Source", Runner="GE-Proton"),
+        str(source),
+        str(tmp_path / "destination"),
+        "Destination",
+    )
+
+    destination_prefix = tmp_path / "destination/pfx"
+    assert result.status
+    assert (
+        destination_prefix / "drive_c/windows/system32/game.dll"
+    ).read_bytes() == b"game"
+    assert (destination_prefix / "system.reg").read_text(encoding="utf-8") == "system"
+    assert (destination_prefix / "user.reg").read_text(encoding="utf-8") == "user"
+    assert (destination_prefix / "userdef.reg").read_text(encoding="utf-8") == "userdef"
+    assert not (destination_prefix / "dosdevices").exists()
+
+
 def test_duplicate_bottle_replaces_spaces_in_destination_path(tmp_path, monkeypatch):
     monkeypatch.setattr(Paths, "bottles", str(tmp_path))
     source = tmp_path / "Source"

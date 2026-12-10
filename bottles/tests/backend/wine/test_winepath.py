@@ -60,6 +60,28 @@ def test_native_steam_conversion_uses_prefix_path(tmp_path):
     assert result == str(prefix / "dosdevices/c:/Program Files/Example")
 
 
+def test_native_proton_conversion_uses_pfx(monkeypatch, tmp_path):
+    bottle = tmp_path / "Bottle"
+    proton = tmp_path / "GE-Proton"
+    config = BottleConfig(Path=str(bottle), Runner="GE-Proton")
+    monkeypatch.setattr(
+        "bottles.backend.wine.winepath.ManagerUtils.get_bottle_path",
+        lambda _config: str(bottle),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winepath.ManagerUtils.get_runner_path",
+        lambda _runner: str(proton),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.utils.steam.SteamUtils.is_proton",
+        lambda _runner: True,
+    )
+
+    result = WinePath(config).to_unix(r"C:\Program Files\Example", native=True)
+
+    assert result == str(bottle / "pfx/dosdevices/c:/Program Files/Example")
+
+
 def test_winebridge_preserves_windows_executable_path(monkeypatch):
     captured = {}
 

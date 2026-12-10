@@ -20,6 +20,9 @@ def test_wineboot_disables_unmanaged_mono(monkeypatch):
     monkeypatch.setattr(
         "bottles.backend.wine.wineboot.WineServer.is_alive", lambda _self: True
     )
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineboot.SteamUtils.is_proton", lambda _path: False
+    )
     wineboot = WineBoot(BottleConfig())
 
     wineboot.init()
@@ -54,6 +57,66 @@ def test_wineboot_disables_unmanaged_mono(monkeypatch):
     assert all(
         launch["environment"]["WINEDLLOVERRIDES"] == "winemenubuilder=d"
         for launch in launches
+    )
+
+
+def test_proton_prefix_init_uses_proton_launch_not_wineboot(monkeypatch):
+    launches = []
+    expected_result = object()
+
+    class FakeWineCommand:
+        def __init__(self, _config, **kwargs):
+            launches.append(kwargs)
+
+        def run(self):
+            return expected_result
+
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineboot.ManagerUtils.get_runner_path",
+        lambda _runner: "/runners/proton",
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineboot.SteamUtils.is_proton", lambda _path: True
+    )
+    monkeypatch.setattr("bottles.backend.wine.wineboot.WineCommand", FakeWineCommand)
+
+    result = WineBoot(BottleConfig(Runner="GE-Proton")).init()
+
+    assert result is expected_result
+    assert launches == [
+        {
+            "command": "cmd.exe /c exit 0",
+            "minimal": True,
+            "communicate": True,
+            "force_proton_script": True,
+        }
+    ]
+
+
+def test_proton_script_can_be_forced_for_prefix_initialization(monkeypatch, tmp_path):
+    proton_root = tmp_path / "renamed-runner"
+    proton_root.mkdir()
+    (proton_root / "toolmanifest.vdf").write_text(
+        '"manifest"\n{\n    "compatmanager_layer_name" "proton"\n}\n',
+        encoding="utf-8",
+    )
+    (proton_root / "proton").write_text("#!/bin/sh\n", encoding="utf-8")
+    (proton_root / "files/bin").mkdir(parents=True)
+    (proton_root / "files/bin/wine").touch()
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.ManagerUtils.get_runner_path",
+        lambda _runner: str(proton_root),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.SteamUtils.get_dist_directory",
+        lambda _runner: str(proton_root / "files"),
+    )
+
+    config = BottleConfig(Runner="renamed-runner", Arch="win64")
+
+    assert WineCommand._resolve_runner(config)[2] is None
+    assert WineCommand._resolve_runner(config, force_proton_script=True)[2] == str(
+        proton_root / "proton"
     )
 
 

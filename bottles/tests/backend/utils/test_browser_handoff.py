@@ -141,7 +141,25 @@ def _make_probe(bin_dir: Path, name: str = "xdg-open", fail: bool = False) -> Pa
     """Create a fake host binary that records its argv into $PROBE_OUT."""
     bin_dir.mkdir(parents=True, exist_ok=True)
     probe = bin_dir / name
-    body = "exit 1\n" if fail else 'printf "%s\\n" "$@" > "$PROBE_OUT"\n'
+    body = (
+        "exit 1\n"
+        if fail
+        else """printf "%s\\n" "$@" > "$PROBE_OUT"
+if [ -n "${PROBE_ENV_OUT:-}" ]; then
+    printf '%s\\n' \\
+        "HOME=$HOME" \\
+        "USER=$USER" \\
+        "USERNAME=$USERNAME" \\
+        "LOGNAME=$LOGNAME" \\
+        "XDG_CONFIG_HOME=$XDG_CONFIG_HOME" \\
+        "XDG_DATA_HOME=$XDG_DATA_HOME" \\
+        "XDG_STATE_HOME=$XDG_STATE_HOME" \\
+        "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" \\
+        "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" \\
+        "BOTTLES_HOST_ENV_VALID=${BOTTLES_HOST_ENV_VALID:-}" > "$PROBE_ENV_OUT"
+fi
+"""
+    )
     probe.write_text(f"#!/bin/sh\n{body}")
     probe.chmod(probe.stat().st_mode | stat.S_IEXEC)
     return probe
@@ -172,6 +190,7 @@ def _run_wrapper(helpers_dir, tmp_path, args, extra_env=None, with_probe=True):
         "XDG_RUNTIME_DIR": str(tmp_path / "runtime-empty"),
         "WINEPREFIX": str(tmp_path / "prefix"),
         "PROBE_OUT": str(tmp_path / "probe.txt"),
+        "PROBE_ENV_OUT": str(tmp_path / "probe-env.txt"),
     }
     if extra_env:
         env.update(extra_env)
@@ -200,6 +219,112 @@ def _run_wrapper(helpers_dir, tmp_path, args, extra_env=None, with_probe=True):
     if probe is not None and (tmp_path / "probe.txt").exists():
         received = (tmp_path / "probe.txt").read_text().splitlines()
     return proc.returncode, lines, received
+
+
+def test_runtime_restores_host_profile_and_secret_service_environment(
+    helpers_dir, tmp_path
+):
+    host_state = tmp_path / "state"
+    host_values = {
+        "HOME": str(tmp_path / "wine-home"),
+        "USER": "steamuser",
+        "USERNAME": "steamuser",
+        "LOGNAME": "steamuser",
+        "XDG_CONFIG_HOME": "/wine/config",
+        "XDG_DATA_HOME": "/wine/data",
+        "XDG_STATE_HOME": str(host_state),
+        "XDG_RUNTIME_DIR": "/run/user/1000",
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/run/user/1000/bus",
+        "BOTTLES_HOST_ENV_VALID": "1",
+        "BOTTLES_HOST_HOME": str(tmp_path / "host-home"),
+        "BOTTLES_HOST_USER": "hostuser",
+        "BOTTLES_HOST_USERNAME": "hostuser",
+        "BOTTLES_HOST_LOGNAME": "hostuser",
+        "BOTTLES_HOST_XDG_CONFIG_HOME": str(tmp_path / "host-config"),
+        "BOTTLES_HOST_XDG_DATA_HOME": str(tmp_path / "host-data"),
+        "BOTTLES_HOST_XDG_STATE_HOME": str(host_state),
+        "BOTTLES_HOST_XDG_RUNTIME_DIR": str(tmp_path / "host-runtime"),
+        "BOTTLES_HOST_DBUS_SESSION_BUS_ADDRESS": "unix:path=/host/session/bus",
+    }
+
+    code, lines, received = _run_wrapper(
+        helpers_dir,
+        tmp_path,
+        ["https://example.com/page"],
+        extra_env=host_values,
+    )
+
+    assert code == 0
+    assert received == ["https://example.com/page"]
+    assert any("strategy=detached status=success" in line for line in lines)
+    observed = dict(
+        line.split("=", 1)
+        for line in (tmp_path / "probe-env.txt").read_text().splitlines()
+    )
+    assert observed == {
+        "HOME": str(tmp_path / "host-home"),
+        "USER": "hostuser",
+        "USERNAME": "hostuser",
+        "LOGNAME": "hostuser",
+        "XDG_CONFIG_HOME": str(tmp_path / "host-config"),
+        "XDG_DATA_HOME": str(tmp_path / "host-data"),
+        "XDG_STATE_HOME": str(host_state),
+        "XDG_RUNTIME_DIR": str(tmp_path / "host-runtime"),
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/host/session/bus",
+        "BOTTLES_HOST_ENV_VALID": "",
+    }
+
+
+def test_systemd_handoff_preserves_host_xdg_directories(helpers_dir, tmp_path):
+    ManagerUtils.ensure_browser_helpers()
+    fake_bin = tmp_path / "fakebin"
+    fake_bin.mkdir()
+    systemd_run = fake_bin / "systemd-run"
+    systemd_run.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$SYSTEMD_ARGS_OUT"\n')
+    systemd_run.chmod(systemd_run.stat().st_mode | stat.S_IEXEC)
+    gdbus = fake_bin / "gdbus"
+    gdbus.write_text("#!/bin/sh\nexit 1\n")
+    gdbus.chmod(gdbus.stat().st_mode | stat.S_IEXEC)
+
+    host_config = str(tmp_path / "host config")
+    host_data = str(tmp_path / "host data")
+    host_cache = str(tmp_path / "host cache")
+    host_state = str(tmp_path / "host state")
+    host_home = str(tmp_path / "host home")
+    env = {
+        "PATH": f"{fake_bin}:{helpers_dir}",
+        "HOME": str(tmp_path / "wine home"),
+        "XDG_STATE_HOME": str(tmp_path / "wine state"),
+        "XDG_RUNTIME_DIR": str(tmp_path / "runtime"),
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/missing/bus",
+        "BOTTLES_HOST_ENV_VALID": "1",
+        "BOTTLES_HOST_HOME": host_home,
+        "BOTTLES_HOST_USER": "hostuser",
+        "BOTTLES_HOST_USERNAME": "hostuser",
+        "BOTTLES_HOST_LOGNAME": "hostuser",
+        "BOTTLES_HOST_XDG_CONFIG_HOME": host_config,
+        "BOTTLES_HOST_XDG_DATA_HOME": host_data,
+        "BOTTLES_HOST_XDG_CACHE_HOME": host_cache,
+        "BOTTLES_HOST_XDG_STATE_HOME": host_state,
+        "BOTTLES_HOST_XDG_RUNTIME_DIR": str(tmp_path / "host runtime"),
+        "BOTTLES_HOST_DBUS_SESSION_BUS_ADDRESS": "unix:path=/host/session/bus",
+        "SYSTEMD_ARGS_OUT": str(tmp_path / "systemd-args.txt"),
+    }
+
+    proc = subprocess.run(
+        [str(helpers_dir / "xdg-open"), "https://example.com/page"],
+        env=env,
+        capture_output=True,
+        timeout=20,
+    )
+
+    assert proc.returncode == 0
+    arguments = (tmp_path / "systemd-args.txt").read_text().splitlines()
+    assert f"--setenv=XDG_CONFIG_HOME={host_config}" in arguments
+    assert f"--setenv=XDG_DATA_HOME={host_data}" in arguments
+    assert f"--setenv=XDG_CACHE_HOME={host_cache}" in arguments
+    assert f"--setenv=XDG_STATE_HOME={host_state}" in arguments
+    assert f"--setenv=HOME={host_home}" in arguments
 
 
 def test_runtime_detached_fallback_without_host_session(helpers_dir, tmp_path):
@@ -233,12 +358,12 @@ def test_runtime_sandbox_flag_skips_portal_strategy(helpers_dir, tmp_path):
         ["https://example.com/page"],
         extra_env={"BOTTLES_SANDBOX": "1"},
     )
-    assert code == 0
+    assert code != 0
     joined = "\n".join(lines)
-    # portal is gated on BOTTLES_SANDBOX and logs as skipped
     assert "strategy=portal" in joined
-    assert "strategy=detached" in joined
-    assert received == ["https://example.com/page"]
+    assert "strategy=none" in joined
+    assert "status=failure" in joined
+    assert received is None
 
 
 def test_runtime_no_target_fails_cleanly(helpers_dir, tmp_path):

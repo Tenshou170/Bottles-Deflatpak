@@ -104,6 +104,66 @@ def test_create_bottle_applies_sandbox_before_wineboot(monkeypatch, tmp_path, sa
     assert captured["steamuser"] == "hostuser"
 
 
+def test_create_proton_bottle_initializes_prefix_under_pfx(monkeypatch, tmp_path):
+    cancel_event = Event()
+    bottle_path = tmp_path / "ProtonBottle"
+    prefix_path = bottle_path / "pfx"
+
+    class WineBoot:
+        def __init__(self, _config):
+            pass
+
+        def init(self):
+            assert prefix_path.is_dir()
+            assert not prefix_path.is_symlink()
+            assert (prefix_path / "drive_c").is_dir()
+            assert not (bottle_path / "drive_c").exists()
+            cancel_event.set()
+            return Result(True)
+
+    manager = object.__new__(Manager)
+    manager.runners_available = ["GE-Proton"]
+    manager.dxvk_available = ["dxvk-2.7"]
+    manager.vkd3d_available = ["vkd3d-3.0"]
+    manager.nvapi_available = ["nvapi-1.0"]
+    manager.latencyflex_available = ["latencyflex-1.0"]
+
+    monkeypatch.setattr(manager_module.Paths, "bottles", str(tmp_path))
+    monkeypatch.setattr(manager_module.FileUtils, "chattr_f", lambda _path: None)
+    monkeypatch.setattr(
+        manager_module.FileUtils, "wait_for_files", lambda *_args, **_kwargs: True
+    )
+    monkeypatch.setattr(
+        manager_module.TemplateManager,
+        "get_env_template",
+        lambda _environment: None,
+    )
+    monkeypatch.setattr(
+        manager_module.ManagerUtils, "get_runner_path", lambda _runner: "proton"
+    )
+    monkeypatch.setattr(manager_module.SteamUtils, "is_proton", lambda _path: True)
+    monkeypatch.setattr(manager_module, "Reg", lambda _config: object())
+    monkeypatch.setattr(manager_module, "RegKeys", lambda _config: object())
+    monkeypatch.setattr(manager_module, "WineBoot", WineBoot)
+    monkeypatch.setattr(manager_module, "WineServer", lambda _config: object())
+
+    result = Manager.create_bottle(
+        manager,
+        name="ProtonBottle",
+        environment="custom",
+        runner="GE-Proton",
+        dxvk="dxvk-2.7",
+        vkd3d="vkd3d-3.0",
+        nvapi="nvapi-1.0",
+        latencyflex="latencyflex-1.0",
+        cancel_event=cancel_event,
+    )
+
+    assert result.ok is False
+    assert prefix_path.is_dir()
+    assert not (bottle_path / "drive_c").exists()
+
+
 def test_shared_user_profile_survives_home_link_cleanup(monkeypatch, tmp_path):
     cancel_event = Event()
     wait_calls = 0

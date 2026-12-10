@@ -4,9 +4,9 @@ import os
 import shlex
 import subprocess
 import time
-from unittest.mock import Mock
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -23,8 +23,8 @@ from bottles.backend.wine.winecommand import (
     WineEnv,
     apply_fex_preferences,
     apply_frame_rate_limit,
-    apply_hidraw_preferences,
     apply_hdr_preferences,
+    apply_hidraw_preferences,
     apply_identity_bridge,
     apply_openxr_preferences,
     apply_wayland_preferences,
@@ -1526,7 +1526,10 @@ def test_winecommand_filters_host_environment(
 
 
 @pytest.mark.parametrize("wayland", (False, True))
-def test_winecommand_prepares_proton_environment(monkeypatch, tmp_path, wayland):
+@pytest.mark.parametrize("initialized", (False, True))
+def test_winecommand_prepares_proton_environment(
+    monkeypatch, tmp_path, wayland, initialized
+):
     bottle_path = tmp_path / "TestBottle"
     bottle_path.mkdir()
     proton_path = tmp_path / "GE-Proton"
@@ -1547,6 +1550,9 @@ def test_winecommand_prepares_proton_environment(monkeypatch, tmp_path, wayland)
     stale_dll.parent.mkdir(parents=True)
     stale_dll.write_bytes(b"stale")
     os.utime(stale_dll, (0, 0))
+    if initialized:
+        (bottle_path / "system.reg").write_text("system", encoding="utf-8")
+        (bottle_path / "user.reg").write_text("user", encoding="utf-8")
 
     config = BottleConfig(Name="Test", Path=str(bottle_path), Runner="GE-Proton")
     config.Parameters = BottleParams(wayland=wayland)
@@ -1611,6 +1617,7 @@ def test_winecommand_prepares_proton_environment(monkeypatch, tmp_path, wayland)
     winecmd.terminal = False
 
     resolved = winecmd.get_env(return_clean_env=True)
+    assert resolved["WINEPREFIX"] == str(bottle_path / "pfx")
 
     if wayland:
         assert resolved["WINE_DISABLE_FULLSCREEN_HACK"] == "1"
@@ -1619,9 +1626,18 @@ def test_winecommand_prepares_proton_environment(monkeypatch, tmp_path, wayland)
     else:
         assert "WINE_DISABLE_FULLSCREEN_HACK" not in resolved
 
-    for dll in ["libvkd3d-1.dll", "libvkd3d-shader-1.dll"]:
-        assert (bottle_path / "drive_c/windows/system32" / dll).read_bytes() == b"win64"
-        assert (bottle_path / "drive_c/windows/syswow64" / dll).read_bytes() == b"win32"
+    if initialized:
+        for dll in ["libvkd3d-1.dll", "libvkd3d-shader-1.dll"]:
+            assert (
+                bottle_path / "pfx/drive_c/windows/system32" / dll
+            ).read_bytes() == b"win64"
+            assert (
+                bottle_path / "pfx/drive_c/windows/syswow64" / dll
+            ).read_bytes() == b"win32"
+    else:
+        assert (
+            bottle_path / "pfx/drive_c/windows/system32/libvkd3d-1.dll"
+        ).read_bytes() == b"stale"
     assert prepared == {}
 
     config.Environment_Variables = {"PROTON_FSR4_UPGRADE": "1"}
@@ -1630,7 +1646,7 @@ def test_winecommand_prepares_proton_environment(monkeypatch, tmp_path, wayland)
 
     assert prepared == {
         "path": str(proton_path),
-        "prefix": str(bottle_path),
+        "prefix": str(bottle_path / "pfx"),
         "sandbox": None,
     }
     assert env["FSR4_UPGRADE"] == "1"
@@ -1640,7 +1656,10 @@ def test_winecommand_prepares_proton_environment(monkeypatch, tmp_path, wayland)
     env = winecmd.get_env()
 
     sandbox = prepared.pop("sandbox")
-    assert prepared == {"path": str(proton_path), "prefix": str(bottle_path)}
+    assert prepared == {
+        "path": str(proton_path),
+        "prefix": str(bottle_path / "pfx"),
+    }
     assert sandbox.chdir == str(bottle_path)
     assert sandbox.clear_env is True
     assert sandbox.share_paths_ro == [str(proton_path)]
@@ -1711,9 +1730,31 @@ def test_winecommand_umu_exports_protonpath_and_gameid(monkeypatch, tmp_path):
     assert env["PROTONPATH"] == str(proton_path)
     assert env["GAMEID"] == "umu-zenlesszonezero"
     assert env["STORE"] == "none"
+    assert env["WINEPREFIX"] == str(bottle_path)
+    assert env["STEAM_COMPAT_DATA_PATH"] == str(bottle_path)
     # umu-run maps GAMEID -> UMU_ID; a leftover plain "0" from the Proton
     # branch must not take precedence.
     assert env["UMU_ID"] == "umu-default"
+
+    config.Environment = "Steam"
+    config.Path = str(bottle_path / "pfx")
+    config.Runner = "Proton - Experimental"
+    config.RunnerPath = str(proton_path)
+    winecmd.umu_proton_path = None
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.ManagerUtils.get_runner_path",
+        lambda _runner: "/different/proton/path",
+    )
+    monkeypatch.setattr(
+        "bottles.backend.utils.steam.SteamUtils.is_proton",
+        lambda path: path == str(proton_path),
+    )
+
+    env = winecmd.get_env()
+
+    assert env["WINEPREFIX"] == str(bottle_path / "pfx")
+    assert env["STEAM_COMPAT_DATA_PATH"] == str(bottle_path)
+    assert env["PROTON_USE_SECCOMP"] == "1"
 
 
 def test_wayland_sandbox_clears_parent_display(monkeypatch, tmp_path):

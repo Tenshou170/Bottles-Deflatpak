@@ -224,6 +224,25 @@ def test_create_state_keeps_success_result(tmp_path, monkeypatch, snapshot_confi
     assert TaskManager._TASKS == {}
 
 
+def test_get_index_reads_proton_drive_c(monkeypatch, tmp_path):
+    bottle = tmp_path / "Bottle"
+    prefix_drive_c = bottle / "pfx" / "drive_c"
+    program = prefix_drive_c / "Program Files" / "Game" / "game.exe"
+    program.parent.mkdir(parents=True)
+    program.write_bytes(b"game")
+    monkeypatch.setattr(
+        versioning_module.ManagerUtils,
+        "get_wine_prefix_path",
+        lambda _config: bottle / "pfx",
+    )
+
+    index = VersioningManager.get_index(SimpleNamespace())
+
+    assert [entry["file"] for entry in index["Files"]] == [
+        "Program Files/Game/game.exe"
+    ]
+
+
 def test_list_states_handles_missing_bottle(tmp_path, monkeypatch, snapshot_config):
     missing_bottle = tmp_path / "missing"
     snapshot_config.Versioning = False

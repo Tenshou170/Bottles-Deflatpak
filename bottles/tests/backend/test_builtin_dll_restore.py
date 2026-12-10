@@ -38,7 +38,9 @@ def test_uninstall_restores_matching_builtin_without_backup(
     wrong = runner / layout / "wine" / f"{wrong_arch}-windows" / name
     wrong.parent.mkdir(parents=True)
     wrong.write_bytes(b"wrong-architecture")
-    prefix = tmp_path / "bottle"
+    bottle_root = tmp_path / "bottle"
+    proton_runner = "/" in layout
+    prefix = bottle_root / "pfx" if proton_runner or steam else bottle_root
     target = prefix / "drive_c/windows" / system / name
     target.parent.mkdir(parents=True)
     if bottle_arch == "win64":
@@ -49,12 +51,13 @@ def test_uninstall_restores_matching_builtin_without_backup(
         ).mkdir()
     target.write_bytes(b"native-component")
     config = BottleConfig(
-        Path=str(prefix),
+        Path=str(prefix if steam else bottle_root),
         Custom_Path=True,
         Arch=bottle_arch,
         Environment="Steam" if steam else "",
+        Runner="test-runner",
         RunnerPath=str(runner),
-        CompatData=str(prefix) if steam else "",
+        CompatData="123" if steam else "",
     )
     monkeypatch.setattr(ManagerUtils, "get_runner_path", lambda _runner: str(runner))
     monkeypatch.setattr(
@@ -94,11 +97,13 @@ def test_native_backup_takes_priority_over_runner_builtin(
     target.parent.mkdir(parents=True)
     target.write_bytes(b"dxvk")
     target.with_name("dxgi.dll.bck").write_bytes(backup_bytes)
-    config = BottleConfig(Path=str(prefix), Custom_Path=True, Arch="win64")
-    monkeypatch.setattr(dll_module.Reg, "import_bundle", lambda *_args: Result(True))
-    monkeypatch.setattr(
-        ManagerUtils, "get_runner_path", lambda *_args: pytest.fail("backup must win")
+    config = BottleConfig(
+        Path=str(prefix),
+        Custom_Path=True,
+        Arch="win64",
+        Runner="sys-wine",
     )
+    monkeypatch.setattr(dll_module.Reg, "import_bundle", lambda *_args: Result(True))
     component = DXVKComponent("old")
     component.dlls = {"x64": ["dxgi.dll"]}
 
