@@ -58,6 +58,7 @@ class SandboxManager:
         share_input: bool = False,
         share_usb: bool = False,
         share_hidraw: bool = False,
+        track_prefix: Optional[str] = None,
     ):
         self.envs = envs or {}
         self.chdir = chdir
@@ -73,6 +74,7 @@ class SandboxManager:
         self.share_input = share_input
         self.share_usb = share_usb
         self.share_hidraw = share_hidraw
+        self.track_prefix = track_prefix
         self.__uid = str(os.environ.get("UID", os.getuid()))
         self.__xdg_runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
 
@@ -361,7 +363,7 @@ class SandboxManager:
         )
 
         # Track by WINEPREFIX so terminate_prefix() can find this process.
-        prefix = self.envs.get("WINEPREFIX")
+        prefix = self.track_prefix or self.envs.get("WINEPREFIX")
         if prefix:
             self._running.setdefault(prefix, []).append(proc)
 
