@@ -21,6 +21,7 @@ import os
 import shutil
 from pathlib import Path
 
+from bottles.backend.utils.proc import ProcUtils
 from bottles.backend.utils.steam import SteamUtils
 
 
@@ -66,15 +67,23 @@ def _drop_self_link(pfx: Path, root: Path) -> None:
         pfx.unlink()
 
 
-def _merge(source: Path, destination: Path, prefer_source: bool) -> None:
+def _merge(
+    source: Path,
+    destination: Path,
+    prefer_source: bool,
+    moved: list[tuple[Path, Path]] | None = None,
+) -> None:
     """Move ``source`` to ``destination``, merging folders.
 
     ``prefer_source`` picks the winner when both sides hold the same entry.
     Symlinks are moved as links and never followed, so a link that points back
-    at an ancestor cannot be walked into.
+    at an ancestor cannot be walked into. ``moved`` records every move so a
+    failed migration can be undone.
     """
     if not os.path.lexists(destination):
         _move(source, destination)
+        if moved is not None:
+            moved.append((source, destination))
         return
 
     source_link = source.is_symlink()
@@ -86,6 +95,8 @@ def _merge(source: Path, destination: Path, prefer_source: bool) -> None:
         if prefer_source:
             _remove(destination)
             _move(source, destination)
+            if moved is not None:
+                moved.append((source, destination))
             return
         _remove(source)
         return
@@ -94,12 +105,14 @@ def _merge(source: Path, destination: Path, prefer_source: bool) -> None:
         if prefer_source:
             _remove(destination)
             _move(source, destination)
+            if moved is not None:
+                moved.append((source, destination))
         else:
             _remove(source)
         return
 
     for entry in list(source.iterdir()):
-        _merge(entry, destination / entry.name, prefer_source)
+        _merge(entry, destination / entry.name, prefer_source, moved)
     try:
         source.rmdir()
     except OSError:
@@ -143,17 +156,29 @@ def _repair_nested(pfx: Path) -> None:
 
 
 def _migrate_entries(source: Path, destination: Path, prefer_source: bool) -> None:
-    for name in SteamUtils._PROTON_PREFIX_ENTRIES:
-        if name == "pfx":
-            continue
-        entry = source / name
-        if not os.path.lexists(entry):
+    moved: list[tuple[Path, Path]] = []
+    try:
+        for name in SteamUtils._PROTON_PREFIX_ENTRIES:
+            if name == "pfx":
+                continue
+            entry = source / name
+            if not os.path.lexists(entry):
+                continue
+            _merge(entry, destination / name, prefer_source, moved)
+    except OSError:
+        _rollback(moved)
+        raise
+
+
+def _rollback(moved: list[tuple[Path, Path]]) -> None:
+    """Put moved entries back where they were, newest move first."""
+    for source, destination in reversed(moved):
+        if os.path.lexists(source) or not os.path.lexists(destination):
             continue
         try:
-            _merge(entry, destination / name, prefer_source)
+            _move(destination, source)
         except OSError:
-            # A file Wine removed while we looked at it is not an error.
-            continue
+            pass
 
 
 def _refuse_linked_pfx(pfx: Path) -> None:
@@ -162,6 +187,25 @@ def _refuse_linked_pfx(pfx: Path) -> None:
             f"Refusing to replace non-self Proton pfx link: {pfx}. "
             "Its prefix files must live inside the bottle."
         )
+
+
+def migration_needed(root: str | Path, proton: bool) -> bool:
+    """True when the tree has to move to match the runner."""
+    detected = wine_tree(root)
+    if detected is None:
+        return False
+    expected = Path(root) / "pfx" if proton else Path(root)
+    return detected != expected
+
+
+def is_prefix_in_use(root: str | Path) -> bool:
+    """True when a Wine process still uses the prefix in ``root``."""
+    root = Path(root)
+    candidates = {root, root / "pfx"}
+    for candidate in candidates:
+        if ProcUtils.get_by_env(f"WINEPREFIX={candidate}"):
+            return True
+    return False
 
 
 def ensure_layout(root: str | Path, proton: bool) -> Path:
@@ -246,6 +290,15 @@ class PrefixLayout:
     @property
     def profile_user(self) -> str | None:
         return "steamuser" if self._proton else None
+
+    @property
+    def needs_migration(self) -> bool:
+        """True when the tree sits in the other layout."""
+        return migration_needed(self.root, self._proton)
+
+    def is_in_use(self) -> bool:
+        """True when a Wine process still uses this bottle's prefix."""
+        return is_prefix_in_use(self.root)
 
     def prepare(self) -> Path:
         """Create or migrate the layout and return the tree path."""

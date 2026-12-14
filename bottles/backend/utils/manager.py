@@ -33,7 +33,7 @@ from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 from bottles.backend.state import SignalManager, Signals
 from bottles.backend.utils.imagemagick import ImageMagickUtils
-from bottles.backend.wine.prefix import PrefixLayout
+from bottles.backend.wine.prefix import PrefixError, PrefixLayout
 
 from gi.repository import GLib, Gio
 
@@ -141,14 +141,39 @@ class ManagerUtils:
 
         Use this before a bottle is opened or changed, so a bottle that was
         created by the other kind of runner does not run against an empty
-        folder. It raises ``PrefixError`` when that is not safe.
+        folder. A running bottle is never moved, and a failed move puts the
+        files back. It raises ``PrefixError`` when the move is not safe.
         """
         if getattr(config, "Environment", None) == "Steam":
             return Path(config.Path)
 
         bottle_path = Path(ManagerUtils.get_bottle_path(config))
         runner_path = ManagerUtils.get_runner_path(getattr(config, "Runner", ""))
-        return PrefixLayout.for_runner(bottle_path, runner_path).prepare()
+        layout = PrefixLayout.for_runner(bottle_path, runner_path)
+
+        if not layout.needs_migration:
+            return layout.prepare()
+
+        if layout.is_in_use():
+            raise PrefixError(
+                f"Refusing to move the prefix of bottle '{config.Name}' while "
+                f"it is running: {layout.tree}"
+            )
+
+        logging.info(
+            f"Moving the Wine tree of bottle '{config.Name}' from {layout.tree} "
+            f"to {layout.expected_tree}…"
+        )
+        try:
+            tree = layout.prepare()
+        except OSError as error:
+            logging.error(
+                f"Could not move the Wine tree of bottle '{config.Name}', "
+                f"it stays in {layout.tree}: {error}"
+            )
+            raise PrefixError(str(error)) from error
+        logging.info(f"Moved the Wine tree of bottle '{config.Name}' to {tree}.")
+        return tree
 
     @staticmethod
     def resolve_portal_path(path: str) -> str:

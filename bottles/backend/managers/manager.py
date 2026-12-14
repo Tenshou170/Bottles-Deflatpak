@@ -1641,10 +1641,12 @@ class Manager(metaclass=Singleton):
                 try:
                     prefix_path = ManagerUtils.ensure_wine_prefix(config)
                 except PrefixError as error:
-                    # Keep the bottle visible: the user has to see it to repair
-                    # or delete it, and the tree stays where it already is.
-                    logging.warning(
-                        f"Could not prepare the prefix for bottle {_name}: {error}"
+                    # Keep the bottle visible and its files untouched: the user
+                    # has to see it to repair or delete it, and the next load
+                    # tries the migration again.
+                    logging.error(
+                        f"Kept bottle {_name} unchanged, its prefix was not "
+                        f"migrated: {error}"
                     )
                     prefix_path = ManagerUtils.get_wine_prefix_path(config)
                 users_path = os.path.join(prefix_path, "drive_c", "users")
