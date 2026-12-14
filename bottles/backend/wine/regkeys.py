@@ -382,9 +382,7 @@ class RegKeys:
         if mode is not None and mode not in flags:
             return Result(False, message="Unknown DPI scaling mode.")
         key = r"HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers"
-        directory = os.path.join(
-            str(ManagerUtils.get_wine_prefix_path(self.config)), "drive_c"
-        )
+        directory = str(ManagerUtils.get_drive_c_path(self.config))
         path = None
         try:
             descriptor, path = tempfile.mkstemp(

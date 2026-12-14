@@ -29,6 +29,7 @@ from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.utils.wine import WineUtils
+from bottles.backend.wine.prefix import wine_tree
 
 logging = Logger()
 
@@ -39,11 +40,10 @@ class ImportManager:
 
     @staticmethod
     def _prefix_path(path: str | os.PathLike) -> Path | None:
-        root = Path(path)
-        for prefix in (root / "pfx", root):
-            if (prefix / "drive_c").is_dir():
-                return prefix
-        return None
+        tree = wine_tree(Path(path))
+        if tree is None or not (tree / "drive_c").is_dir():
+            return None
+        return tree
 
     @staticmethod
     def search_wineprefixes(selected_paths=None) -> Result:

@@ -33,6 +33,7 @@ from bottles.backend.utils.gpu import GPUUtils
 from bottles.backend.utils.hidraw import normalize_hidraw_id
 from bottles.backend.utils.lsfgvk import get_lsfg_vk_dll_path
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.wine.prefix import PrefixError
 from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.utils.terminal import TerminalUtils
 from bottles.backend.utils.umu import UMUUtils
@@ -599,6 +600,14 @@ class WineCommand:
                 SteamUtils.sync_proton_fonts(runner_path, str(wine_prefix))
                 SteamUtils.sync_proton_icu(runner_path, str(wine_prefix), arch)
             runner_path = SteamUtils.get_dist_directory(runner_path)
+        elif config.Environment != "Steam":
+            # A Wine bottle can still hold a stale pfx/ tree after a runner
+            # change; put it back where a Wine runner reads it.
+            try:
+                wine_prefix = ManagerUtils.ensure_wine_prefix(config)
+            except PrefixError as error:
+                logging.warning(f"Keeping the bottle layout as it is: {error}")
+                wine_prefix = Path(ManagerUtils.get_wine_prefix_path(config))
 
         # Clean some env variables which can cause trouble
         # ref: <https://github.com/bottlesdevs/Bottles/issues/2127>
@@ -946,12 +955,12 @@ class WineCommand:
         if not return_steam_env:
             # Wine prefix
             if proton_path:
-                # prepare_proton_prefix() above returned the real tree, so use
-                # it: a bottle whose files are still flat must not receive an
-                # empty pfx/ as WINEPREFIX.
+                # The layout helpers above returned the real tree, so use it: a
+                # bottle whose files are still flat must not receive an empty
+                # pfx/ as WINEPREFIX.
                 prefix = bottle if self.umu_proton_path else str(wine_prefix)
             else:
-                prefix = bottle
+                prefix = str(wine_prefix)
             env.add("WINEPREFIX", prefix, override=True)
             # Wine arch
             env.add("WINEARCH", arch)

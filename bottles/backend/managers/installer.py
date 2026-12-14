@@ -246,7 +246,7 @@ class InstallerManager:
                         current_user = os.getenv("USER") or "steamuser"
                     f = f.replace("userdir/", f"users/{current_user}/")
 
-                _f = os.path.join(bottle_path, "drive_c", f)
+                _f = os.path.join(str(ManagerUtils.get_drive_c_path(config)), f)
                 if not os.path.exists(_f):
                     logging.error(
                         f"During checks, file {_f} was not found, assuming it is not installed. Aborting."
@@ -359,9 +359,7 @@ class InstallerManager:
         if not isinstance(path, str) or not path:
             return []
 
-        drive_c = os.path.realpath(
-            os.path.join(str(ManagerUtils.get_wine_prefix_path(config)), "drive_c")
-        )
+        drive_c = os.path.realpath(str(ManagerUtils.get_drive_c_path(config)))
         pattern = os.path.abspath(os.path.join(drive_c, path))
 
         try:
@@ -483,8 +481,7 @@ class InstallerManager:
         for command in commands:
             skip_paths = command.get("skip_if_files_exist", [])
             if skip_paths:
-                bottle = str(ManagerUtils.get_wine_prefix_path(config))
-                drive_c = os.path.realpath(os.path.join(bottle, "drive_c"))
+                drive_c = os.path.realpath(str(ManagerUtils.get_drive_c_path(config)))
                 if all(
                     os.path.commonpath(
                         (drive_c, os.path.realpath(os.path.join(drive_c, path)))
@@ -579,7 +576,7 @@ class InstallerManager:
     ):
         placeholders = {
             "!bottle_path": ManagerUtils.get_bottle_path(config),
-            "!bottle_drive": (f"{ManagerUtils.get_wine_prefix_path(config)}/drive_c"),
+            "!bottle_drive": str(ManagerUtils.get_drive_c_path(config)),
             "!bottle_name": config.Name,
             "!bottle_arch": config.Arch,
         }
@@ -587,15 +584,15 @@ class InstallerManager:
         script = step.get("script")
         environment = os.environ.copy()
         if "!bottle_userdir" in script:
-            bottle_path = placeholders["!bottle_path"]
+            prefix_path = str(ManagerUtils.get_wine_prefix_path(config))
             try:
-                profile = WineUtils.get_user_dir(bottle_path)
+                profile = WineUtils.get_user_dir(prefix_path)
             except Exception as error:
                 message = f"Cannot resolve the Wine user directory: {error}"
                 logging.error(message)
                 return Result(False, message=message)
             environment["BOTTLES_INSTALLER_USERDIR"] = os.path.join(
-                bottle_path, "drive_c", "users", profile
+                prefix_path, "drive_c", "users", profile
             )
             placeholders["!bottle_userdir"] = "$BOTTLES_INSTALLER_USERDIR"
 
@@ -892,13 +889,14 @@ class InstallerManager:
     def __register_executable(self, config, executable, skip_missing=False):
         bottle = str(ManagerUtils.get_wine_prefix_path(config))
         exec_path = executable.get("path", "")
+        drive_c = str(ManagerUtils.get_drive_c_path(config))
         if exec_path.startswith("userdir/"):
             _userdir = WineUtils.get_user_dir(bottle)
             exec_path = exec_path.replace("userdir/", f"/users/{_userdir}/")
             executable["path"] = exec_path
 
         if skip_missing:
-            unix_path = os.path.join(bottle, "drive_c", exec_path.lstrip("/"))
+            unix_path = os.path.join(drive_c, exec_path.lstrip("/"))
             if not os.path.isfile(unix_path):
                 return False
 

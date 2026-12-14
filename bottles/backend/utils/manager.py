@@ -122,12 +122,33 @@ class ManagerUtils:
 
     @staticmethod
     def get_wine_prefix_path(config: BottleConfig) -> Path:
+        """Return the folder that holds the bottle's Wine tree, if any."""
         if getattr(config, "Environment", None) == "Steam":
             return Path(config.Path)
 
         bottle_path = Path(ManagerUtils.get_bottle_path(config))
         runner_path = ManagerUtils.get_runner_path(getattr(config, "Runner", ""))
         return PrefixLayout.for_runner(bottle_path, runner_path).tree
+
+    @staticmethod
+    def get_drive_c_path(config: BottleConfig) -> Path:
+        """Return the ``drive_c`` folder of the bottle's Wine tree."""
+        return ManagerUtils.get_wine_prefix_path(config) / "drive_c"
+
+    @staticmethod
+    def ensure_wine_prefix(config: BottleConfig) -> Path:
+        """Move the tree to the layout of the runner and return it.
+
+        Use this before a bottle is opened or changed, so a bottle that was
+        created by the other kind of runner does not run against an empty
+        folder. It raises ``PrefixError`` when that is not safe.
+        """
+        if getattr(config, "Environment", None) == "Steam":
+            return Path(config.Path)
+
+        bottle_path = Path(ManagerUtils.get_bottle_path(config))
+        runner_path = ManagerUtils.get_runner_path(getattr(config, "Runner", ""))
+        return PrefixLayout.for_runner(bottle_path, runner_path).prepare()
 
     @staticmethod
     def resolve_portal_path(path: str) -> str:

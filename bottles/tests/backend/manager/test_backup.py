@@ -163,9 +163,10 @@ def test_duplicate_proton_bottle_copies_prefix_tree(monkeypatch, tmp_path):
         "bottles.backend.managers.backup.ManagerUtils.get_runner_path",
         lambda _runner: "/runners/proton",
     )
+    # The layout is detected from the disk, not from the runner name.
     monkeypatch.setattr(
-        "bottles.backend.managers.backup.SteamUtils.is_proton",
-        lambda _runner: True,
+        "bottles.backend.managers.backup.ManagerUtils.get_bottle_path",
+        lambda _config: str(source),
     )
 
     result = BackupManager._duplicate_bottle_directory(

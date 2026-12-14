@@ -62,6 +62,14 @@ from bottles.frontend.windows.upgradeversioning import UpgradeVersioningDialog
 from bottles.frontend.windows.versioning_settings import VersioningSettingsDialog
 
 
+def start_folder(config: BottleConfig) -> str:
+    """Open file choosers in drive_c when the bottle has one."""
+    drive_c = ManagerUtils.get_drive_c_path(config)
+    if drive_c.is_dir():
+        return str(drive_c)
+    return ManagerUtils.get_bottle_path(config)
+
+
 @Gtk.Template(resource_path="/com/usebottles/bottles/details-bottle.ui")
 class BottleView(Adw.Bin):
     __gtype_name__ = "DetailsBottle"
@@ -370,9 +378,7 @@ class BottleView(Adw.Bin):
         add_executable_filters(dialog)
         add_all_filters(dialog)
         dialog.set_modal(True)
-        dialog.set_current_folder(
-            Gio.File.new_for_path(ManagerUtils.get_bottle_path(self.config))
-        )
+        dialog.set_current_folder(Gio.File.new_for_path(start_folder(self.config)))
         dialog.connect("response", set_path)
         dialog.show()
 
@@ -708,9 +714,7 @@ class BottleView(Adw.Bin):
             add_executable_filters(dialog)
             add_all_filters(dialog)
             dialog.set_modal(True)
-            dialog.set_current_folder(
-                Gio.File.new_for_path(ManagerUtils.get_bottle_path(self.config))
-            )
+            dialog.set_current_folder(Gio.File.new_for_path(start_folder(self.config)))
             dialog.connect("response", execute)
             dialog.show()
 
@@ -745,9 +749,7 @@ class BottleView(Adw.Bin):
         add_executable_filters(dialog)
         add_all_filters(dialog)
         dialog.set_modal(True)
-        dialog.set_current_folder(
-            Gio.File.new_for_path(ManagerUtils.get_bottle_path(self.config))
-        )
+        dialog.set_current_folder(Gio.File.new_for_path(start_folder(self.config)))
         dialog.connect("response", set_path)
         self._eagle_dialog = dialog
         dialog.show()

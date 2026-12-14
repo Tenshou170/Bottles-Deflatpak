@@ -127,9 +127,7 @@ class VersioningManager:
         task_id = TaskManager.add(task)
         try:
             task.subtitle = _("Calculating...")
-            drive_c_path = os.path.join(
-                str(ManagerUtils.get_wine_prefix_path(config)), "drive_c"
-            )
+            drive_c_path = str(ManagerUtils.get_drive_c_path(config))
             drive_c_size = (
                 FileUtils().get_path_size(
                     drive_c_path,
@@ -315,9 +313,7 @@ class VersioningManager:
             return res
 
         bottle_path = ManagerUtils.get_bottle_path(config)
-        drive_c_path = os.path.join(
-            str(ManagerUtils.get_wine_prefix_path(config)), "drive_c"
-        )
+        drive_c_path = str(ManagerUtils.get_drive_c_path(config))
         logging.info(f"Restoring to state: [{state_id}]")
 
         # get bottle and state indexes
@@ -408,9 +404,7 @@ class VersioningManager:
     @staticmethod
     def get_index(config: BottleConfig):
         """List all files in a bottle and return as dict."""
-        drive_c_path = os.path.join(
-            str(ManagerUtils.get_wine_prefix_path(config)), "drive_c"
-        )
+        drive_c_path = str(ManagerUtils.get_drive_c_path(config))
         cur_index = {"Update_Date": str(datetime.now()), "Files": []}
         for file in glob(f"{drive_c_path}/**", recursive=True):
             if not os.path.isfile(file):

@@ -77,8 +77,7 @@ class D7VKComponent(DLLComponent):
     def get_target_path(config: BottleConfig) -> str:
         system = "system32" if config.Arch == Arch.WIN32 else "syswow64"
         return os.path.join(
-            str(ManagerUtils.get_wine_prefix_path(config)),
-            "drive_c",
+            str(ManagerUtils.get_drive_c_path(config)),
             "windows",
             system,
             "ddraw.dll",

@@ -1328,21 +1328,18 @@ class Manager(metaclass=Singleton):
         if not force_update and cache_key in self._programs_cache:
             return self._programs_cache[cache_key]
 
-        program_prefix = str(ManagerUtils.get_wine_prefix_path(config))
+        drive_c = str(ManagerUtils.get_drive_c_path(config))
         winepath = WinePath(config)
-        results = glob(
-            f"{program_prefix}/drive_c/users/*/Desktop/*.lnk", recursive=True
+        results = glob(f"{drive_c}/users/*/Desktop/*.lnk", recursive=True)
+        results += glob(
+            f"{drive_c}/users/*/Start Menu/Programs/**/*.lnk", recursive=True
         )
         results += glob(
-            f"{program_prefix}/drive_c/users/*/Start Menu/Programs/**/*.lnk",
+            f"{drive_c}/ProgramData/Microsoft/Windows/Start Menu/Programs/**/*.lnk",
             recursive=True,
         )
         results += glob(
-            f"{program_prefix}/drive_c/ProgramData/Microsoft/Windows/Start Menu/Programs/**/*.lnk",
-            recursive=True,
-        )
-        results += glob(
-            f"{program_prefix}/drive_c/users/*/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/**/*.lnk",
+            f"{drive_c}/users/*/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/**/*.lnk",
             recursive=True,
         )
         installed_programs = []
@@ -1435,8 +1432,8 @@ class Manager(metaclass=Singleton):
                 continue
 
             path_check = os.path.join(
-                program_prefix,
-                executable_path.replace("C:\\", "drive_c\\").replace("\\", "/"),
+                drive_c,
+                executable_path.replace("C:\\", "").replace("\\", "/"),
             )
             if os.path.exists(path_check):
                 if executable_name not in found:
@@ -1641,18 +1638,15 @@ class Manager(metaclass=Singleton):
 
             try:
                 real_path = ManagerUtils.get_bottle_path(config)
-                layout = PrefixLayout.for_runner(
-                    real_path, ManagerUtils.get_runner_path(config.Runner)
-                )
                 try:
-                    prefix_path = layout.prepare()
+                    prefix_path = ManagerUtils.ensure_wine_prefix(config)
                 except PrefixError as error:
                     # Keep the bottle visible: the user has to see it to repair
                     # or delete it, and the tree stays where it already is.
                     logging.warning(
                         f"Could not prepare the prefix for bottle {_name}: {error}"
                     )
-                    prefix_path = layout.tree
+                    prefix_path = ManagerUtils.get_wine_prefix_path(config)
                 users_path = os.path.join(prefix_path, "drive_c", "users")
                 if os.path.isdir(users_path) and not os.path.islink(
                     os.path.join(prefix_path, "drive_c")

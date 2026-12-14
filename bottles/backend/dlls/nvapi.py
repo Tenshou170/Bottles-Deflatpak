@@ -64,8 +64,7 @@ class NVAPIComponent(DLLComponent):
             return hash_md5.hexdigest()
 
         nvngx_path_bottle = os.path.join(
-            str(ManagerUtils.get_wine_prefix_path(bottle_config)),
-            "drive_c",
+            str(ManagerUtils.get_drive_c_path(bottle_config)),
             "windows",
             "system32",
         )

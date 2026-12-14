@@ -38,7 +38,7 @@ from bottles.backend.models.result import Result
 from bottles.backend.state import Task, TaskManager
 from bottles.backend.utils import yaml
 from bottles.backend.utils.manager import ManagerUtils
-from bottles.backend.utils.steam import SteamUtils
+from bottles.backend.wine.prefix import PrefixLayout
 from bottles.backend.wine.wineserver import WineServer
 
 logging = Logger()
@@ -204,8 +204,9 @@ class BackupManager:
 
     @staticmethod
     def _duplicate_items(config: BottleConfig) -> tuple[str, ...]:
-        if config.Environment != "Steam" and SteamUtils.is_proton(
-            ManagerUtils.get_runner_path(config.Runner)
+        if (
+            config.Environment != "Steam"
+            and PrefixLayout.detect(ManagerUtils.get_bottle_path(config)).is_proton
         ):
             return BackupManager._PROTON_DUPLICATE_ITEMS
         return BackupManager._DUPLICATE_ITEMS
