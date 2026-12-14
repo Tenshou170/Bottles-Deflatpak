@@ -581,6 +581,7 @@ class WineCommand:
         bottle = ManagerUtils.get_bottle_path(config)
         runner_path = ManagerUtils.get_runner_path(config.Runner)
         proton_path = ""
+        wine_prefix = Path(bottle)
 
         if config.Environment == "Steam":
             bottle = config.Path
@@ -945,11 +946,10 @@ class WineCommand:
         if not return_steam_env:
             # Wine prefix
             if proton_path:
-                prefix = (
-                    bottle
-                    if self.umu_proton_path
-                    else str(SteamUtils.proton_prefix_path(bottle))
-                )
+                # prepare_proton_prefix() above returned the real tree, so use
+                # it: a bottle whose files are still flat must not receive an
+                # empty pfx/ as WINEPREFIX.
+                prefix = bottle if self.umu_proton_path else str(wine_prefix)
             else:
                 prefix = bottle
             env.add("WINEPREFIX", prefix, override=True)
@@ -984,7 +984,7 @@ class WineCommand:
                 )
             SteamUtils.prepare_proton_fsr4(
                 proton_path,
-                str(SteamUtils.proton_prefix_path(bottle)),
+                str(wine_prefix),
                 resolved_env,
                 proton_sandbox,
             )

@@ -127,7 +127,7 @@ class ManagerUtils:
 
         bottle_path = Path(ManagerUtils.get_bottle_path(config))
         runner_path = ManagerUtils.get_runner_path(getattr(config, "Runner", ""))
-        return PrefixLayout.for_runner(bottle_path, runner_path).prefix_path
+        return PrefixLayout.for_runner(bottle_path, runner_path).tree
 
     @staticmethod
     def resolve_portal_path(path: str) -> str:

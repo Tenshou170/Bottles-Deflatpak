@@ -23,7 +23,6 @@ from bottles.backend.managers.runtime import RuntimeManager
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 from bottles.backend.utils.manager import ManagerUtils
-from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.utils.wine import WineUtils
 from bottles.backend.wine.wineboot import WineBoot
 from bottles.backend.wine.prefix import PrefixLayout
@@ -76,11 +75,9 @@ class Runner:
         target_layout = PrefixLayout.for_runner(bottle_root, runner_path)
         target_is_proton = target_layout.is_proton
         try:
-            prefix_path = (
-                target_layout.prepare()
-                if target_is_proton
-                else SteamUtils.prepare_wine_prefix(bottle_root)
-            )
+            # prepare() moves the tree to the layout of the new runner:
+            # pfx/ for Proton, the bottle root for plain Wine.
+            prefix_path = target_layout.prepare()
         except OSError as error:
             message = f"Failed to prepare prefix for runner {runner}: {error}"
             logging.error(message)

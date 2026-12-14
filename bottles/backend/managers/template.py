@@ -67,6 +67,14 @@ class TemplateManager:
                 bottle, _path, symlinks=True, ignore=shutil.ignore_patterns(*ignored)
             )
 
+        # An old ``pfx`` link that points at its own bottle would make every
+        # future bottle built from this template loop.
+        template_pfx = Path(_path) / "pfx"
+        if template_pfx.is_symlink() and (
+            template_pfx.resolve(strict=False) == Path(_path).resolve()
+        ):
+            template_pfx.unlink()
+
         template = {
             "uuid": _uuid,
             "env": env,

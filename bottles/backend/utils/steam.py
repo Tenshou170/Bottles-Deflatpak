@@ -47,32 +47,6 @@ class SteamUtils:
     )
 
     @staticmethod
-    def _merge_prefix_entry(
-        source: Path, destination: Path, prefer_source: bool
-    ) -> None:
-        if not os.path.lexists(destination):
-            os.rename(source, destination)
-            return
-
-        source_is_directory = source.is_dir() and not source.is_symlink()
-        destination_is_directory = destination.is_dir() and not destination.is_symlink()
-        if source_is_directory != destination_is_directory:
-            raise OSError(
-                f"Cannot merge conflicting prefix entries: {source} and {destination}"
-            )
-
-        if source_is_directory:
-            for entry in source.iterdir():
-                SteamUtils._merge_prefix_entry(
-                    entry, destination / entry.name, prefer_source
-                )
-            source.rmdir()
-        elif prefer_source:
-            os.replace(source, destination)
-        else:
-            source.unlink()
-
-    @staticmethod
     def proton_data_path(prefix: str | Path) -> Path:
         path = Path(prefix).expanduser()
         return path.parent if path.name == "pfx" else path
@@ -84,59 +58,16 @@ class SteamUtils:
     @staticmethod
     def prepare_proton_prefix(prefix: str | Path) -> Path:
         """Create Proton's real pfx directory and migrate any flat Wine tree."""
-        root = Path(prefix).expanduser()
-        root.mkdir(parents=True, exist_ok=True)
-        pfx = root / "pfx"
+        from bottles.backend.wine.prefix import ensure_layout
 
-        if pfx.is_symlink():
-            if pfx.resolve(strict=False) != root.resolve(strict=False):
-                raise OSError(f"Refusing to replace non-self Proton pfx link: {pfx}")
-            pfx.unlink()
-        elif os.path.lexists(pfx) and not pfx.is_dir():
-            raise OSError(f"Proton pfx path is not a directory: {pfx}")
-
-        pfx.mkdir(exist_ok=True)
-        for name in SteamUtils._PROTON_PREFIX_ENTRIES:
-            source = root / name
-            destination = pfx / name
-            if os.path.lexists(source):
-                try:
-                    SteamUtils._merge_prefix_entry(
-                        source, destination, prefer_source=False
-                    )
-                except FileNotFoundError:
-                    pass
-
-        return pfx
+        return ensure_layout(prefix, proton=True)
 
     @staticmethod
     def prepare_wine_prefix(prefix: str | Path) -> Path:
         """Move a Proton Wine tree back to the flat layout used by Wine runners."""
-        root = Path(prefix).expanduser()
-        pfx = root / "pfx"
-        if pfx.is_symlink():
-            if pfx.resolve(strict=False) != root.resolve(strict=False):
-                raise OSError(f"Refusing to replace non-self Proton pfx link: {pfx}")
-            pfx.unlink()
-            return root
-        if not pfx.is_dir():
-            return root
+        from bottles.backend.wine.prefix import ensure_layout
 
-        for name in SteamUtils._PROTON_PREFIX_ENTRIES:
-            source = pfx / name
-            destination = root / name
-            if os.path.lexists(source):
-                try:
-                    SteamUtils._merge_prefix_entry(
-                        source, destination, prefer_source=True
-                    )
-                except FileNotFoundError:
-                    pass
-        try:
-            pfx.rmdir()
-        except OSError:
-            pass
-        return root
+        return ensure_layout(prefix, proton=False)
 
     @staticmethod
     def parse_acf(data: str) -> VDFDict:

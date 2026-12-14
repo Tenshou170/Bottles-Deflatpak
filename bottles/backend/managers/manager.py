@@ -90,7 +90,7 @@ from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.utils.wine import WineUtils
 from bottles.backend.wine.drives import Drives
-from bottles.backend.wine.prefix import PrefixLayout
+from bottles.backend.wine.prefix import PrefixError, PrefixLayout
 from bottles.backend.wine.reg import Reg
 from bottles.backend.wine.regkeys import RegKeys
 from bottles.backend.wine.uninstaller import Uninstaller
@@ -1641,9 +1641,18 @@ class Manager(metaclass=Singleton):
 
             try:
                 real_path = ManagerUtils.get_bottle_path(config)
-                prefix_path = ManagerUtils.get_wine_prefix_path(config)
-                if SteamUtils.is_proton(ManagerUtils.get_runner_path(config.Runner)):
-                    prefix_path = SteamUtils.prepare_proton_prefix(real_path)
+                layout = PrefixLayout.for_runner(
+                    real_path, ManagerUtils.get_runner_path(config.Runner)
+                )
+                try:
+                    prefix_path = layout.prepare()
+                except PrefixError as error:
+                    # Keep the bottle visible: the user has to see it to repair
+                    # or delete it, and the tree stays where it already is.
+                    logging.warning(
+                        f"Could not prepare the prefix for bottle {_name}: {error}"
+                    )
+                    prefix_path = layout.tree
                 users_path = os.path.join(prefix_path, "drive_c", "users")
                 if os.path.isdir(users_path) and not os.path.islink(
                     os.path.join(prefix_path, "drive_c")
@@ -2110,7 +2119,9 @@ class Manager(metaclass=Singleton):
 
         runner_path = ManagerUtils.get_runner_path(runner_name)
         prefix_layout = PrefixLayout.for_runner(bottle_complete_path, runner_path)
-        bottle_prefix_path = str(prefix_layout.prefix_path)
+        # A new bottle always gets the tree its runner expects; detection only
+        # matters for bottles that already hold a prefix.
+        bottle_prefix_path = str(prefix_layout.expected_tree)
         bottle_drive_c = os.path.join(bottle_prefix_path, "drive_c")
 
         # define registers that should be awaited
@@ -3093,7 +3104,7 @@ class Manager(metaclass=Singleton):
         logging.info(f"Trying to repair the bottle: [{config.Name}]…")
 
         bottle_path = ManagerUtils.get_bottle_path(config)
-        has_proton_prefix = os.path.isdir(os.path.join(bottle_path, "pfx", "drive_c"))
+        has_proton_prefix = PrefixLayout.detect(bottle_path).is_proton
         runner = self.get_latest_runner()
         if has_proton_prefix:
             proton_runners = [
