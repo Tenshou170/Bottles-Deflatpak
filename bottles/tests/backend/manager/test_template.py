@@ -1,4 +1,6 @@
+import os
 import shutil
+from pathlib import Path
 from threading import Event
 
 import pytest
@@ -6,10 +8,15 @@ import pytest
 from bottles.backend.managers import manager as manager_module
 from bottles.backend.managers import template as template_module
 from bottles.backend.managers.manager import Manager
-from bottles.backend.models.result import Result
-from bottles.backend.managers.template import TemplateManager
+from bottles.backend.managers.template import (
+    LAYOUT_PROTON,
+    LAYOUT_WINE,
+    TemplateManager,
+)
 from bottles.backend.models.config import BottleConfig
+from bottles.backend.models.result import Result
 from bottles.backend.utils import yaml
+from bottles.backend.utils.steam import SteamUtils
 
 
 def test_unpack_missing_template_returns_false(monkeypatch, tmp_path):
@@ -191,3 +198,146 @@ def test_new_template_does_not_modify_bottle_config(monkeypatch, tmp_path):
     assert config.Path == str(bottle)
     assert hasattr(config, "Creation_Date")
     assert hasattr(config, "Update_Date")
+
+
+def _flat_tree(root: Path, marker: str = "marker") -> Path:
+    (root / "drive_c/windows").mkdir(parents=True)
+    (root / "system.reg").write_text("registry", encoding="utf-8")
+    (root / "drive_c/windows" / marker).write_text(marker, encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def paths(monkeypatch, tmp_path):
+    templates = tmp_path / "templates"
+    bottles = tmp_path / "bottles"
+    templates.mkdir()
+    bottles.mkdir()
+    monkeypatch.setattr(template_module.Paths, "templates", str(templates))
+    monkeypatch.setattr(template_module.Paths, "bottles", str(bottles))
+    monkeypatch.setattr(
+        template_module.ManagerUtils,
+        "get_runner_path",
+        lambda runner: str(tmp_path / "runners" / runner),
+    )
+    return templates, bottles
+
+
+def _force_proton(monkeypatch, proton: bool):
+    monkeypatch.setattr(SteamUtils, "is_proton", staticmethod(lambda _path: proton))
+
+
+def _make_template(templates: Path, uuid: str, *, pfx: bool) -> Path:
+    root = templates / uuid
+    if pfx:
+        _flat_tree(root / "pfx")
+    else:
+        _flat_tree(root)
+    (root / "template.yml").write_text(
+        f"uuid: {uuid}\nenv: custom\nconfig: {{}}\n", encoding="utf-8"
+    )
+    return root
+
+
+def _config(runner: str = "runner") -> BottleConfig:
+    return BottleConfig(Name="Test", Path="Test", Runner=runner)
+
+
+def test_flat_template_is_moved_into_pfx_for_proton(paths, monkeypatch, tmp_path):
+    templates, _ = paths
+    _force_proton(monkeypatch, True)
+    template = {"uuid": "flat"}
+    _make_template(templates, "flat", pfx=False)
+    config = _config()
+    bottle = Path(template_module.ManagerUtils.get_bottle_path(config))
+    bottle.mkdir(parents=True)
+
+    assert TemplateManager.unpack_template(template, config) is True
+
+    assert (bottle / "pfx/drive_c/windows/marker").is_file()
+    assert not (bottle / "drive_c").exists()
+    assert not (bottle / "system.reg").exists()
+    assert not (bottle / "pfx").is_symlink()
+    assert not (bottle / "template.yml").exists()
+
+
+def test_pfx_template_is_flattened_for_wine(paths, monkeypatch, tmp_path):
+    templates, _ = paths
+    _force_proton(monkeypatch, False)
+    template = {"uuid": "proton"}
+    _make_template(templates, "proton", pfx=True)
+    config = _config()
+    bottle = Path(template_module.ManagerUtils.get_bottle_path(config))
+    bottle.mkdir(parents=True)
+
+    assert TemplateManager.unpack_template(template, config) is True
+
+    assert (bottle / "drive_c/windows/marker").is_file()
+    assert (bottle / "system.reg").is_file()
+    assert not (bottle / "pfx").exists()
+
+
+def test_pfx_template_keeps_pfx_for_proton(paths, monkeypatch, tmp_path):
+    templates, _ = paths
+    _force_proton(monkeypatch, True)
+    template = {"uuid": "proton"}
+    _make_template(templates, "proton", pfx=True)
+    config = _config()
+    bottle = Path(template_module.ManagerUtils.get_bottle_path(config))
+    bottle.mkdir(parents=True)
+
+    assert TemplateManager.unpack_template(template, config) is True
+
+    assert (bottle / "pfx/drive_c/windows/marker").is_file()
+
+
+def test_template_self_link_does_not_survive_the_unpack(paths, monkeypatch, tmp_path):
+    templates, _ = paths
+    _force_proton(monkeypatch, True)
+    template = {"uuid": "looped"}
+    root = _make_template(templates, "looped", pfx=False)
+    os.symlink(".", root / "pfx")
+    config = _config()
+    bottle = Path(template_module.ManagerUtils.get_bottle_path(config))
+    bottle.mkdir(parents=True)
+
+    assert TemplateManager.unpack_template(template, config) is True
+
+    assert (bottle / "pfx").is_dir()
+    assert not (bottle / "pfx").is_symlink()
+    assert (bottle / "pfx/drive_c/windows/marker").is_file()
+    assert not (bottle / "drive_c").exists()
+
+
+def test_template_layout_is_read_from_disk(paths):
+    templates, _ = paths
+    _make_template(templates, "flat", pfx=False)
+    _make_template(templates, "proton", pfx=True)
+    (templates / "empty").mkdir()
+
+    assert TemplateManager.template_tree("flat") == templates / "flat"
+    assert TemplateManager.template_tree("proton") == templates / "proton/pfx"
+    assert TemplateManager.template_layout("flat") == LAYOUT_WINE
+    assert TemplateManager.template_layout("proton") == LAYOUT_PROTON
+    assert TemplateManager.template_layout("empty") is None
+
+
+def test_new_records_the_layout_and_drops_a_self_link(paths, monkeypatch, tmp_path):
+    templates, _ = paths
+    config = _config()
+    bottle = Path(template_module.ManagerUtils.get_bottle_path(config))
+    _flat_tree(bottle)
+    os.symlink(".", bottle / "pfx")
+    monkeypatch.setattr(
+        TemplateManager, "_TemplateManager__validate_template", lambda _uuid: True
+    )
+
+    TemplateManager.new("custom", config)
+
+    manifests = list(templates.glob("*/template.yml"))
+    assert len(manifests) == 1
+    root = manifests[0].parent
+    assert not (root / "pfx").exists() or not (root / "pfx").is_symlink()
+    template = TemplateManager.get_template_manifest(root.name)
+    assert template["layout"] == LAYOUT_WINE
+    assert template["runner"] == "runner"

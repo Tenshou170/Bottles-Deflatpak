@@ -28,11 +28,45 @@ from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.samples import Samples
 from bottles.backend.utils import yaml
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.wine.prefix import PrefixError, PrefixLayout, wine_tree
 
 logging = Logger()
 
+LAYOUT_WINE = "wine"
+LAYOUT_PROTON = "proton"
+
 
 class TemplateManager:
+    @staticmethod
+    def template_tree(template_uuid: str) -> Path:
+        """Return the folder that holds the Wine tree of a cached template."""
+        path = Path(Paths.templates) / template_uuid
+        return wine_tree(path) or path
+
+    @staticmethod
+    def template_layout(template_uuid: str) -> str | None:
+        """Report the layout of a cached template, from its manifest or disk."""
+        manifest_path = Path(Paths.templates) / template_uuid / "template.yml"
+        if manifest_path.is_file():
+            try:
+                with manifest_path.open("r") as f:
+                    manifest = yaml.load(f) or {}
+            except (OSError, ValueError):
+                manifest = {}
+            layout = manifest.get("layout")
+            if layout in (LAYOUT_WINE, LAYOUT_PROTON):
+                return layout
+        return TemplateManager.__detect_layout(template_uuid)
+
+    @staticmethod
+    def __detect_layout(template_uuid: str) -> str | None:
+        path = Path(Paths.templates) / template_uuid
+        if (path / "pfx").is_dir() and not (path / "pfx").is_symlink():
+            return LAYOUT_PROTON
+        if (path / "drive_c").is_dir() or (path / "system.reg").is_file():
+            return LAYOUT_WINE
+        return None
+
     @staticmethod
     def new(env: str, config: BottleConfig):
         env = env.lower()
@@ -78,6 +112,8 @@ class TemplateManager:
         template = {
             "uuid": _uuid,
             "env": env,
+            "layout": TemplateManager.__detect_layout(_uuid),
+            "runner": config.Runner,
             "created": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "config": template_config,
         }
@@ -103,14 +139,14 @@ class TemplateManager:
             logging.error(f"Template {template_uuid} not found!")
             result = False
 
+        # The tree can be flat (Wine) or under pfx/ (Proton); check where the
+        # Wine files really are instead of guessing from the manifest.
+        tree = TemplateManager.template_tree(template_uuid)
         for essential in essentials:
-            proton_essential = os.path.join("pfx", essential)
-            flat_path = os.path.join(template_path, essential)
-            proton_path = os.path.join(template_path, proton_essential)
-            if not os.path.exists(flat_path) and not os.path.exists(proton_path):
+            if not os.path.exists(os.path.join(tree, essential)):
                 logging.error(
                     f"Template {template_uuid} is missing essential path: "
-                    f"{essential} or {proton_essential}"
+                    f"{essential} (looked in {tree})"
                 )
                 result = False
 
@@ -120,8 +156,8 @@ class TemplateManager:
             result = False
 
         with open(os.path.join(template_path, "template.yml"), "r") as f:
-            template = yaml.load(f)
-            if template["uuid"] != template_uuid:
+            template = yaml.load(f) or {}
+            if template.get("uuid") != template_uuid:
                 logging.error(f"Template {template_uuid} has invalid uuid!")
                 result = False
 
@@ -140,7 +176,7 @@ class TemplateManager:
         for template in templates:
             if os.path.exists(os.path.join(Paths.templates, template, "template.yml")):
                 _manifest = TemplateManager.get_template_manifest(template)
-                if _manifest is not None and _manifest["uuid"] == template:
+                if _manifest is not None and _manifest.get("uuid") == template:
                     res.append(_manifest)
 
         return res
@@ -194,15 +230,12 @@ class TemplateManager:
 
     @staticmethod
     def unpack_template(template: dict, config: BottleConfig) -> bool:
-        def copy_func(source: str, dest: str):
-            if os.path.islink(source):
-                # we don't want symlinks from templates
-                return
-            shutil.copy2(source, dest)
-
         logging.info(f"Unpacking template: {template['uuid']}")
-        bottle = ManagerUtils.get_bottle_path(config)
-        _path = os.path.join(Paths.templates, template["uuid"])
+        bottle = Path(ManagerUtils.get_bottle_path(config))
+        _path = Path(Paths.templates) / template["uuid"]
+        layout = PrefixLayout.for_runner(
+            bottle, ManagerUtils.get_runner_path(config.Runner)
+        )
 
         try:
             shutil.copytree(
@@ -210,11 +243,20 @@ class TemplateManager:
                 bottle,
                 symlinks=True,
                 dirs_exist_ok=True,
-                ignore=shutil.ignore_patterns(".*"),
+                ignore=shutil.ignore_patterns(".*", "template.yml"),
                 ignore_dangling_symlinks=True,
             )
         except (FileNotFoundError, shutil.Error):
             logging.error(f"Failed to unpack template: {template['uuid']}")
+            return False
+
+        # A template can come from the other runner, and an old one can carry
+        # a pfx link that points at the bottle itself. Put the tree where this
+        # bottle's runner needs it instead of trusting the cached shape.
+        try:
+            layout.after_template()
+        except PrefixError as error:
+            logging.error(f"Failed to prepare the template prefix: {error}")
             return False
 
         logging.info("Template unpacked successfully!")
