@@ -131,7 +131,6 @@ def test_failed_move_keeps_the_bottle_usable(bottle, monkeypatch):
 
 
 def test_check_bottles_keeps_a_bottle_when_the_move_fails(bottle, monkeypatch):
-    config = BottleConfig(Name="Portable", Path="Portable", Runner="GE-Proton")
     assert (bottle / "bottle.yml").is_file()
 
     manager = object.__new__(manager_module.Manager)
