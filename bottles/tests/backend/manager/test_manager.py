@@ -13,6 +13,7 @@ from bottles.backend.managers.data import DataManager, UserDataKeys
 from bottles.backend.managers.manager import Manager
 from bottles.backend.managers.steam import SteamManager
 from bottles.backend.models.config import BottleConfig
+from bottles.backend.models.result import Result
 from bottles.backend.utils.connection import ConnectionUtils
 from bottles.backend.utils.gsettings_stub import GSettingsStub
 from bottles.backend.utils.manager import ManagerUtils
@@ -844,7 +845,7 @@ def test_get_programs_can_refresh_cached_results(monkeypatch):
 
     cached = [{"name": "Cached program"}]
     manager = object.__new__(Manager)
-    manager._programs_cache = {"Test": cached}
+    manager._programs_cache = {"/bottle": cached}
     manager.settings = Settings()
     config = BottleConfig(Name="Test")
 
@@ -1021,3 +1022,51 @@ def test_finished_signal_cleans_up_in_memory_sessions(mocker, session_id, finish
         )
     else:
         manager.playtime_finish.assert_not_called()
+
+
+def test_check_bottles_keeps_duplicate_names(monkeypatch, tmp_path):
+    for directory in ("Game", "Game_backup", "Game_old"):
+        path = tmp_path / directory
+        path.mkdir()
+        assert BottleConfig(Name="Game", Path=directory).dump(path / "bottle.yml").ok
+
+    manager = object.__new__(Manager)
+    manager.runners_available = []
+    manager.settings = GSettingsStub()
+    manager.is_cli = True
+    monkeypatch.setattr(manager_module.Paths, "bottles", str(tmp_path))
+
+    manager.check_bottles(silent=True)
+
+    assert {config.Path for config in manager.local_bottles.values()} == {
+        "Game",
+        "Game_backup",
+        "Game_old",
+    }
+    assert manager.local_bottles["Game"].Path == "Game_old"
+
+
+def test_apply_bottle_template_preserves_settings_and_installed_dependencies(mocker):
+    manager = object.__new__(Manager)
+    manager.supported_dependencies = {
+        name: {}
+        for name in manager_module.Samples.environments["application"][
+            "Installed_Dependencies"
+        ]
+    }
+    manager.dependency_manager = mocker.Mock()
+    manager.dependency_manager.install.return_value = Result(True)
+    manager.update_config = mocker.Mock(return_value=Result(True))
+    config = BottleConfig(
+        Environment="Custom", Runner="custom-runner", Installed_Dependencies=["mono"]
+    )
+    settings = config.Parameters.copy()
+
+    assert manager.apply_bottle_template(config, "application").ok
+
+    assert config.Runner == "custom-runner"
+    assert config.Parameters == settings
+    assert [
+        call.args[1][0] for call in manager.dependency_manager.install.call_args_list
+    ] == [name for name in manager.supported_dependencies if name != "mono"]
+    manager.update_config.assert_called_once_with(config, "Environment", "Application")

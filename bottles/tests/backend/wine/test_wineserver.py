@@ -95,6 +95,12 @@ def test_kill_uses_native_server(monkeypatch, mocker, tmp_path, kind, signal, ar
         "bottles.backend.wine.wineserver.ManagerUtils.get_runner_path",
         lambda _runner: str(runner),
     )
+    # Proton keeps its prefix in a pfx/ subdirectory.
+    prefix = bottle / "pfx" if kind == "proton" else bottle
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineserver.ManagerUtils.get_wine_prefix_path",
+        lambda _config: str(prefix),
+    )
     monkeypatch.setattr(
         "bottles.backend.wine.wineserver.SteamUtils.is_proton",
         lambda _runner: kind in ("proton", "steam"),
@@ -122,8 +128,8 @@ def test_kill_uses_native_server(monkeypatch, mocker, tmp_path, kind, signal, ar
             runner /= "files" if kind == "steam" else "dist"
         expected = str(runner / "bin/wineserver")
     assert args == ([expected, argument],)
-    assert kwargs["cwd"] == str(bottle)
-    assert kwargs["env"]["WINEPREFIX"] == str(bottle)
+    assert kwargs["cwd"] == str(prefix)
+    assert kwargs["env"]["WINEPREFIX"] == str(prefix)
     assert kwargs.get("shell", False) is False
     process.wait.assert_called_once_with()
     assert server.returncode == 0

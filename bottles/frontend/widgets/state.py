@@ -156,5 +156,5 @@ class StateEntry(Adw.ActionRow):
         )
         config_load = BottleConfig.load(bottle_config_path)
         if config_load.status:
-            self.manager.local_bottles[self.config.Name] = config_load.data
+            self.manager.replace_loaded_bottle(self.config, config_load.data)
             self.window.page_details.set_config(config_load.data)

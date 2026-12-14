@@ -54,7 +54,6 @@ class VulkanUtils:
 
     def __get_vk_icd_loaders(self):
         loaders = {"nvidia": [], "nouveau": [], "amd": [], "intel": []}
-
         for _dir in self.get_icd_dirs():
             _files = glob(f"{_dir}/icd.d/*.json", recursive=True)
 

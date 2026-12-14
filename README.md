@@ -1,8 +1,8 @@
 > [!NOTE]
 > I will archive this repo indefinitely. I don't want to deal with this braindead, stupid "regressions" with prefix creation through reusing cached template under both Proton and Wine runners. Recent commits starting with [bc9044c](https://github.com/Tenshou170/Bottles-Deflatpak/commit/bc9044c29207680a5a72df0f0cc5511a8d10e576) was an attempt to make things smoother through implementing differing prefix management and initialization logic between Proton and Wine runner, but after manual testing I have deemed it wasn't enough and would require more changes that are currently out-of-scope for me.
-> 
+>
 > I'm currently testing with another prefix manager made by a friend of mine. I'll make a public release out of it once I'm satisfied with all the needed changes done for it.
-> 
+>
 > Those who are interested to keep this "project" alive, feel free to fork it and apply your own changes. Binary Cache for Nix will remain active until I decided to nuke it at any given time.
 
 ---
@@ -84,6 +84,8 @@ You can also use `build-packages.sh` to produce an installable tarball:
 ```bash
 ./build-packages.sh
 ```
+
+Help translate Bottles on [Weblate](https://hosted.weblate.org/projects/bottles/bottles/). Select your language to see its translation progress and suggest a translation. You can contribute without writing code.
 
 ## Building
 

@@ -190,6 +190,43 @@ def test_sync_proton_vkd3d_copies_wined3d_dependencies(tmp_path: Path) -> None:
             )
 
 
+def test_sync_proton_icu_links_dlls_for_both_architectures(tmp_path: Path) -> None:
+    proton_path = tmp_path / "Proton"
+    icu = proton_path / "files/lib/wine/icu"
+    windows = tmp_path / "prefix/drive_c/windows"
+    for directory in ("x86_64-windows", "i386-windows"):
+        (icu / directory).mkdir(parents=True)
+        (icu / directory / "icuuc68.dll").write_bytes(directory.encode())
+        (icu / directory / "icudt68.dll").write_bytes(directory.encode())
+    (windows / "syswow64").mkdir(parents=True)
+    (windows / "syswow64/icudt68.dll").write_bytes(b"custom")
+
+    SteamUtils.sync_proton_icu(str(proton_path), str(tmp_path / "prefix"), "win64")
+
+    assert (windows / "system32/icuuc68.dll").resolve() == (
+        icu / "x86_64-windows/icuuc68.dll"
+    )
+    assert (windows / "syswow64/icuuc68.dll").resolve() == (
+        icu / "i386-windows/icuuc68.dll"
+    )
+    assert (windows / "syswow64/icudt68.dll").read_bytes() == b"custom"
+
+
+def test_sync_proton_icu_uses_i386_dlls_for_win32_prefix(tmp_path: Path) -> None:
+    proton_path = tmp_path / "Proton"
+    icu = proton_path / "files/lib/wine/icu/i386-windows"
+    icu.mkdir(parents=True)
+    (icu / "icuuc68.dll").write_bytes(b"i386")
+    prefix = tmp_path / "prefix"
+
+    SteamUtils.sync_proton_icu(str(proton_path), str(prefix), "win32")
+
+    assert (prefix / "drive_c/windows/system32/icuuc68.dll").resolve() == (
+        icu / "icuuc68.dll"
+    )
+    assert not (prefix / "drive_c/windows/syswow64").exists()
+
+
 def test_sync_proton_fonts_links_fonts_from_both_directories(tmp_path: Path) -> None:
     proton_path = tmp_path / "Proton"
     prefix = tmp_path / "prefix"
@@ -630,3 +667,21 @@ def test_sync_proton_fonts_retargets_links_after_a_runner_change(tmp_path):
     assert (prefix / "drive_c/windows/Fonts/tahoma.ttf").resolve() == (
         tmp_path / "new/files/share/wine/fonts/tahoma.ttf"
     )
+
+
+def test_sync_proton_icu_preserves_custom_symlinks(tmp_path: Path) -> None:
+    runner = tmp_path / "proton"
+    icu = runner / "files/lib/wine/icu/x86_64-windows"
+    icu.mkdir(parents=True)
+    (icu / "icuuc68.dll").write_bytes(b"runner")
+    prefix = tmp_path / "prefix"
+    system32 = prefix / "drive_c/windows/system32"
+    system32.mkdir(parents=True)
+    custom = tmp_path / "custom.dll"
+    custom.write_bytes(b"custom")
+    link = system32 / "icuuc68.dll"
+    link.symlink_to(custom)
+
+    SteamUtils.sync_proton_icu(str(runner), str(prefix), "win64")
+
+    assert link.resolve() == custom

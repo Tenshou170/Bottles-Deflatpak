@@ -596,6 +596,7 @@ class WineCommand:
             ).is_file():
                 SteamUtils.sync_proton_vkd3d(runner_path, str(wine_prefix), arch)
                 SteamUtils.sync_proton_fonts(runner_path, str(wine_prefix))
+                SteamUtils.sync_proton_icu(runner_path, str(wine_prefix), arch)
             runner_path = SteamUtils.get_dist_directory(runner_path)
 
         # Clean some env variables which can cause trouble
