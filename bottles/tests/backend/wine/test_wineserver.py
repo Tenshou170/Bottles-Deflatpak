@@ -81,6 +81,7 @@ def test_is_alive_reaps_finished_waiter(monkeypatch, mocker, tmp_path):
 def test_kill_uses_native_server(monkeypatch, mocker, tmp_path, kind, signal, argument):
     bottle = tmp_path / "Bottle with spaces"
     runner = tmp_path / "Runner with spaces"
+    bottle.mkdir()
     config = BottleConfig(Name="Test", Path=str(bottle), Runner="soda-test")
     if kind == "system":
         config.Runner = "sys-wine-11.0"
@@ -97,6 +98,7 @@ def test_kill_uses_native_server(monkeypatch, mocker, tmp_path, kind, signal, ar
     )
     # Proton keeps its prefix in a pfx/ subdirectory.
     prefix = bottle / "pfx" if kind == "proton" else bottle
+    prefix.mkdir(exist_ok=True)
     monkeypatch.setattr(
         "bottles.backend.wine.wineserver.ManagerUtils.get_wine_prefix_path",
         lambda _config: str(prefix),
@@ -160,6 +162,35 @@ def test_wait_uses_native_server(monkeypatch, mocker, tmp_path):
     )
     assert popen.call_args.kwargs.get("shell", False) is False
     process.wait.assert_called_once_with()
+
+
+def test_wait_skips_a_deleted_prefix(monkeypatch, mocker, tmp_path):
+    bottle = tmp_path / "Games2"
+    config = BottleConfig(Name="Games2", Runner="soda-test")
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineserver.ManagerUtils.get_bottle_path",
+        lambda _config: str(bottle),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineserver.ManagerUtils.get_wine_prefix_path",
+        lambda _config: str(bottle),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineserver.ManagerUtils.get_runner_path",
+        lambda _runner: str(tmp_path / "Runner"),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineserver.SteamUtils.is_proton", lambda _runner: False
+    )
+    popen = mocker.patch("bottles.backend.wine.wineserver.subprocess.Popen")
+
+    server = WineServer(config)
+
+    assert server.wait() == 0
+    assert server.is_alive() is False
+    server.kill()
+    assert server.returncode == 0
+    popen.assert_not_called()
 
 
 def test_force_kill_keeps_sandbox_launcher_cleanup(monkeypatch, mocker, tmp_path):

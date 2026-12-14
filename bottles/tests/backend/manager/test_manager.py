@@ -80,6 +80,30 @@ def test_delete_sandboxed_bottle_does_not_restart_wine(mocker, monkeypatch, tmp_
     signal_send.assert_not_called()
 
 
+def test_delete_bottle_skips_shutdown_when_the_prefix_is_gone(
+    mocker, monkeypatch, tmp_path
+):
+    bottles_path = tmp_path / "bottles"
+    bottles_path.mkdir()
+    config = BottleConfig(Name="Games2", Path="Games2", Runner="soda-11.0-5")
+
+    monkeypatch.setattr(manager_module.Paths, "bottles", str(bottles_path))
+    monkeypatch.setattr(
+        manager_module.Paths, "applications", str(tmp_path / "applications")
+    )
+    wineboot = mocker.patch.object(manager_module, "WineBoot")
+    wineserver = mocker.patch.object(manager_module, "WineServer").return_value
+    mocker.patch.object(manager_module, "LibraryManager")
+    manager = object.__new__(Manager)
+    manager.check_bottles = mocker.Mock()
+
+    assert manager.delete_bottle(config) is True
+    wineboot.assert_not_called()
+    wineserver.wait.assert_not_called()
+    wineserver.force_kill.assert_not_called()
+    manager.check_bottles.assert_called_once_with(silent=True)
+
+
 def test_check_runners_discovers_external_steam_proton(tmp_path, monkeypatch):
     runners = tmp_path / "runners"
     (runners / "soda-11.0").mkdir(parents=True)

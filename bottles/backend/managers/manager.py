@@ -3036,8 +3036,14 @@ class Manager(metaclass=Singleton):
         """
         logging.info("Stopping bottle…")
         wineserver = WineServer(config)
+        path = ManagerUtils.get_bottle_path(config)
 
-        if config.Parameters.sandbox:
+        if not os.path.isdir(path):
+            # The prefix is already gone (deleted outside Bottles, an unmounted
+            # drive, or a previous partial delete), so there is no server to
+            # stop and stopping it would fail on the missing directory.
+            logging.warning(f"Bottle path {path} is missing, skipping the shutdown.")
+        elif config.Parameters.sandbox:
             wineserver.force_kill()
         else:
             WineBoot(config).kill(True)
@@ -3067,7 +3073,6 @@ class Manager(metaclass=Singleton):
                 logging.debug(f"Failed to remove placeholder at {placeholder_path}")
 
         logging.info("Removing the bottle…")
-        path = ManagerUtils.get_bottle_path(config)
         subprocess.run(["rm", "-rf", path], stdout=subprocess.DEVNULL)
 
         # The UI invokes delete_bottle in a worker thread. Refresh only the

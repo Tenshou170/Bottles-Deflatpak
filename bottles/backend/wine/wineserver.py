@@ -33,6 +33,8 @@ class WineServer(WineProgram):
             res = self._run(["-w"])
         except FileNotFoundError:
             return False
+        if res is None:
+            return False
         try:
             res.wait(timeout=0.5)
         except subprocess.TimeoutExpired:
@@ -53,6 +55,13 @@ class WineServer(WineProgram):
         if SteamUtils.is_proton(runner):
             runner = SteamUtils.get_dist_directory(runner)
 
+        # The prefix directory can be gone, for example when the bottle was
+        # deleted outside Bottles or a Steam prefix was removed. subprocess
+        # then fails with ENOENT on the missing working directory, so there is
+        # no server to talk to.
+        if not os.path.isdir(bottle):
+            return None
+
         env = os.environ.copy()
         env["WINEPREFIX"] = bottle
         command = "wineserver"
@@ -70,6 +79,8 @@ class WineServer(WineProgram):
 
     def _wait(self, args, timeout=None):
         process = self._run(args)
+        if process is None:
+            return 0
         try:
             if timeout is None:
                 return process.wait()
