@@ -1,6 +1,6 @@
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: bottles
-Source: https://github.com/Tenshou170/Bottles-Deflatpak
+Source: https://github.com/Tenshou170/bottles-native-plus
 
 Files: *
 Copyright: 2025 mirkobrombin <brombin94@gmail.com>

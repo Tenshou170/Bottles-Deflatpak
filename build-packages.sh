@@ -2,7 +2,7 @@
 set -e
 
 VERSION=$(grep -oP "version: '\K[^']+" meson.build | head -1)
-PKG_NAME="bottles-deflatpak-${VERSION}"
+PKG_NAME="bottles-native-plus-${VERSION}"
 BUILD_DIR="build"
 INSTALL_DIR="install_root"
 

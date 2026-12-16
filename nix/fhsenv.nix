@@ -1,7 +1,7 @@
 {
   buildFHSEnv,
   symlinkJoin,
-  bottles-deflatpak-unwrapped,
+  bottles-native-plus-unwrapped,
   vkbasalt,
   obs-vkcapture,
   umu-launcher,
@@ -11,14 +11,14 @@
 
 let
   fhsEnv = {
-    inherit (bottles-deflatpak-unwrapped) version;
+    inherit (bottles-native-plus-unwrapped) version;
     # Many WINE games need 32bit
     multiArch = true;
 
     targetPkgs =
       pkgs:
       [
-        bottles-deflatpak-unwrapped
+        bottles-native-plus-unwrapped
         # This only allows to enable the toggle, vkBasalt won't work if not
         # installed with environment.systemPackages (or nix-env)
         # See https://github.com/bottlesdevs/Bottles/issues/2401
@@ -126,28 +126,28 @@ let
   };
 in
 symlinkJoin {
-  pname = "bottles-deflatpak";
+  pname = "bottles-native-plus";
   paths = [
     (buildFHSEnv (
       fhsEnv
       // {
-        pname = "bottles-deflatpak";
+        pname = "bottles-native-plus";
         runScript = "bottles";
       }
     ))
     (buildFHSEnv (
       fhsEnv
       // {
-        pname = "bottles-deflatpak-cli";
+        pname = "bottles-native-plus-cli";
         runScript = "bottles-cli";
       }
     ))
   ];
   postBuild = ''
     mkdir -p $out/share
-    ln -s ${bottles-deflatpak-unwrapped}/share/applications $out/share
-    ln -s ${bottles-deflatpak-unwrapped}/share/icons $out/share
+    ln -s ${bottles-native-plus-unwrapped}/share/applications $out/share
+    ln -s ${bottles-native-plus-unwrapped}/share/icons $out/share
   '';
 
-  inherit (bottles-deflatpak-unwrapped) meta version;
+  inherit (bottles-native-plus-unwrapped) meta version;
 }

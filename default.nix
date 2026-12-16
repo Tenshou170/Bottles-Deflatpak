@@ -29,23 +29,23 @@ let
       ]);
   };
 
-  bottles-deflatpak-unwrapped = pkgs.callPackage ./nix/package.nix {
+  bottles-native-plus-unwrapped = pkgs.callPackage ./nix/package.nix {
     inherit version src;
     inherit (pkgs) file kmod;
     obs-vkcapture = pkgs.obs-studio-plugins.obs-vkcapture;
   };
 in
 let
-  bottles-deflatpak = pkgs.callPackage ./nix/fhsenv.nix {
-    inherit bottles-deflatpak-unwrapped;
+  bottles-native-plus = pkgs.callPackage ./nix/fhsenv.nix {
+    inherit bottles-native-plus-unwrapped;
     inherit (pkgs) vkbasalt umu-launcher;
     obs-vkcapture = pkgs.obs-studio-plugins.obs-vkcapture;
   };
 in
-bottles-deflatpak
+bottles-native-plus
 // {
-  unwrapped = bottles-deflatpak-unwrapped;
+  unwrapped = bottles-native-plus-unwrapped;
   # For better CLI experience with nix-build -A:
-  bottles-deflatpak = bottles-deflatpak;
-  bottles-deflatpak-unwrapped = bottles-deflatpak-unwrapped;
+  bottles-native-plus = bottles-native-plus;
+  bottles-native-plus-unwrapped = bottles-native-plus-unwrapped;
 }

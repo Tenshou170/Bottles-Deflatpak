@@ -1,13 +1,13 @@
 <div align="center">
   <img src="https://raw.githubusercontent.com/bottlesdevs/Bottles/main/data/icons/hicolor/scalable/apps/com.usebottles.bottles.svg" width="64">
-  <h1 align="center">Bottles (Deflatpak)</h1>
+  <h1 align="center">Bottles Native+</h1>
   <p align="center">Run Windows Software on Linux — Natively, without Flatpak</p>
 </div>
 
 <br/>
 
 <div align="center">
-  <a href="https://github.com/Tenshou170/Bottles-Deflatpak/blob/main/COPYING.md">
+  <a href="https://github.com/Tenshou170/bottles-native-plus/blob/main/COPYING.md">
     <img src="https://img.shields.io/badge/License-GPL--3.0-blue.svg">
   </a>
 
@@ -15,7 +15,7 @@
 
 <a href="https://docs.usebottles.com">Upstream Documentation</a> ·
 <a href="#nix--nixos">Nix/NixOS Documentation</a> ·
-<a href="https://github.com/Tenshou170/Bottles-Deflatpak/issues">Issues</a>
+<a href="https://github.com/Tenshou170/bottles-native-plus/issues">Issues</a>
 
 </div>
 
@@ -23,27 +23,35 @@
 
 ![Bottles Dark](docs/screenshot-dark.png#gh-dark-mode-only)![Bottles Light](docs/screenshot-light.png#gh-light-mode-only)
 
+> [!NOTE]
+> **Rebrand:** This project is now called **Bottles Native+**.
+>
+> The repository codename and packaging name are `bottles-native-plus`.
+> The app identity stays close to upstream Bottles. The old `bottles-deflatpak` packaging name is retired in this project.
+
 ## About
 
-**Bottles-Deflatpak** is a fork of [Bottles](https://github.com/bottlesdevs/Bottles) with all Flatpak-specific dependencies and sandbox assumptions removed. It builds and runs natively on any Linux distribution using standard system packages and Meson.
+**Bottles Native+** is a fork of [Bottles](https://github.com/bottlesdevs/Bottles) built around native Linux execution. It removes Flatpak-specific dependencies and sandbox assumptions so the application builds and runs with standard system packages and Meson.
+
+This project started as a deflatpak-style native packaging effort and has grown beyond that into a broader native Bottles fork. Its current focus is on safe program launch, configurable Unix and Windows path handling, browser and login redirect handoff, and a deny-by-default `bubblewrap` sandbox.
 
 ### Key Distinctions
 
 #### 🏗️ Architecture: True Native Execution
 
-Unlike upstream, this fork is stripped of all Flatpak assumptions. It uses your system's libraries and runners directly, eliminating container overhead and `FLATPAK_ID` dependency checks.
+Unlike upstream, this fork is stripped of Flatpak assumptions. It uses your system libraries and runners directly, eliminating container overhead and `FLATPAK_ID` dependency checks.
 
 #### 🛡️ Security: Hardened Native Sandboxing
 
-We've replaced the standard container model with a **deny-by-default** sandbox powered by `bubblewrap`. You have granular control over what resources (GPU, Display, Sound, Network) are shared with your Windows applications.
+The standard container model is replaced with a **deny-by-default** sandbox powered by `bubblewrap`. You have granular control over what resources, such as GPU, display, sound, and network, are shared with Windows applications.
 
 #### 🎮 Compatibility: Modernized Proton Support
 
-Integration with `umu-launcher` and official `proton` scripts ensures your games run in a Steam-accurate environment with full `protonfixes` support, regardless of how they were installed.
+Integration with `umu-launcher` and official `proton` scripts helps games run in a Steam-accurate environment with `protonfixes` support, regardless of how they were installed.
 
 #### 📦 Distribution: Distro-Agnostic Packaging
 
-Builds directly with Meson/Ninja. Native packaging files are included for:
+The source builds directly with Meson/Ninja. Native packaging files are included for:
 
 - **Fedora/RHEL** (RPM)
 - **Debian/Ubuntu** (DEB)
@@ -63,13 +71,12 @@ Pre-made packaging files are included for several distributions:
 
 | Distribution | Binary / Source | Path / Link |
 | :--- | :--- | :--- |
-| Universal | .tar.gz | [GitHub Releases](https://github.com/Tenshou170/Bottles-Deflatpak/releases) |
-| Arch Linux | .pkg.tar.zst | [GitHub Releases](https://github.com/Tenshou170/Bottles-Deflatpak/releases) / [AUR](packaging/aur/) |
-| Debian / Ubuntu | .deb | [GitHub Releases](https://github.com/Tenshou170/Bottles-Deflatpak/releases) / [Source](packaging/deb/) |
-| Fedora / RHEL | .rpm | [GitHub Releases](https://github.com/Tenshou170/Bottles-Deflatpak/releases) / [Spec](packaging/rpm/) |
+| Universal | .tar.gz | [GitHub Releases](https://github.com/Tenshou170/bottles-native-plus/releases) |
+| Arch Linux | .pkg.tar.zst | [GitHub Releases](https://github.com/Tenshou170/bottles-native-plus/releases) / [Source](packaging/aur/) |
+| Debian / Ubuntu | .deb | [GitHub Releases](https://github.com/Tenshou170/bottles-native-plus/releases) / [Source](packaging/deb/) |
+| Fedora / RHEL | .rpm | [GitHub Releases](https://github.com/Tenshou170/bottles-native-plus/releases) / [Spec](packaging/rpm/) |
 | Nix / NixOS (Flake) | Flake | [flake.nix](flake.nix) |
 | Nix / NixOS (Legacy) | Default | [default.nix](default.nix) |
-
 
 You can also use `build-packages.sh` to produce an installable tarball:
 
@@ -109,6 +116,19 @@ bottles
 sudo ninja -C build uninstall
 ```
 
+## Packaging and migration
+
+The project package is now released as **`bottles-native-plus`**. If you used **`bottles-deflatpak`** before, switch to the new package.
+
+- Install `bottles-native-plus` instead of the old package.
+- Do not keep `bottles-deflatpak` and `bottles-native-plus` installed together.
+- If your package manager blocks the install because the old package is still present, remove or replace the old package first.
+- Update any local install commands, scripts, or notes that still use the old package name.
+
+In the supported packaging formats, this project replaces `bottles-deflatpak` with `bottles-native-plus`. The old project package is retired here. The new package can also serve as a substitute for a `bottles` package from official repositories.
+
+This project is not limited to patching out Flatpak detection. Some distro packages make Bottles run natively by patching out Flatpak detection. Upstream Bottles can still carry build-time constraints when it is compiled outside its Flatpak build path. With a minimal patch, native compilation can fail or segfault if those paths are not handled. This project takes the native packaging path further than removing one detection check.
+
 ## Nix / NixOS
 
 If you use Nix or NixOS, this repository includes a Flake for easy installation and development.
@@ -119,7 +139,7 @@ If you use Nix or NixOS, this repository includes a Flake for easy installation 
 ### Run directly
 
 ```bash
-nix run github:Tenshou170/Bottles-Deflatpak
+nix run github:Tenshou170/bottles-native-plus
 ```
 
 ### Install using Flakes
@@ -128,22 +148,22 @@ Add this repository to your flake inputs:
 
 ```nix
 {
-  inputs.bottles-deflatpak.url = "github:Tenshou170/Bottles-Deflatpak";
+  inputs.bottles-native-plus.url = "github:Tenshou170/bottles-native-plus";
   # ...
-  outputs = { self, nixpkgs, bottles-deflatpak, ... }: {
+  outputs = { self, nixpkgs, bottles-native-plus, ... }: {
     # ...
     environment.systemPackages = [
       # Recommended: FHS wrapped version for better Wine compatibility
-      bottles-deflatpak.packages.${pkgs.system}.bottles-deflatpak
+      bottles-native-plus.packages.${pkgs.system}.bottles-native-plus
 
       # Alternatively: Unwrapped version (standard package)
-      # bottles-deflatpak.packages.${pkgs.system}.bottles-deflatpak-unwrapped
+      # bottles-native-plus.packages.${pkgs.system}.bottles-native-plus-unwrapped
     ];
   };
 }
 ```
 
-The `bottles-deflatpak` package (also available as `default`) is wrapped in an **FHS (Filesystem Hierarchy Standard) environment**. This is highly recommended as it provides the necessary 32-bit and 64-bit libraries that Wine/Proton runners expect.
+The `bottles-native-plus` package (also available as `default`) is wrapped in an **FHS (Filesystem Hierarchy Standard) environment**. This is highly recommended because it provides the necessary 32-bit and 64-bit libraries that Wine and Proton runners expect.
 
 ### Development Shell
 
@@ -153,7 +173,7 @@ nix develop
 
 ### Legacy / Non-Flakes
 
-If you don't use Flakes, you can still build and run this fork using the provided `default.nix` and `shell.nix`.
+If you do not use Flakes, you can still build and run this fork using the provided `default.nix` and `shell.nix`.
 
 #### Build
 
@@ -162,7 +182,7 @@ If you don't use Flakes, you can still build and run this fork using the provide
 nix-build
 
 # Build the unwrapped version explicitly
-nix-build -A bottles-deflatpak-unwrapped
+nix-build -A bottles-native-plus-unwrapped
 ```
 
 #### Nix-shell
@@ -173,7 +193,7 @@ nix-shell
 
 ### Cachix Binary Cache
 
-If you want to speed up your Nix builds and reduce compilation time (especially for dependencies or the FHS environment), you can use the community binary cache.
+You can speed up Nix builds and reduce compilation time, especially for dependencies and the FHS environment, by using a Cachix binary cache. This project uses a dedicated cache for Bottles Native+.
 
 #### Consuming the cache
 
@@ -182,23 +202,23 @@ If you are using NixOS, add the following to your configuration:
 ```nix
 {
   nix.settings = {
-    substituters = [ "https://bottles-deflatpak.cachix.org" ];
-    trusted-public-keys = [ "bottles-deflatpak.cachix.org-1:YT/o8RO4yysuReUamuL09Db+O7PA5FtsYqeRXSfbweE=" ];
+    substituters = [ "https://bottles-native-plus.cachix.org" ];
+    trusted-public-keys = [ "bottles-native-plus.cachix.org-1:3Nz4ipuB/25WCWgw5U/0My7jiMygSFubjpLC85Mmcf8=" ];
   };
 }
 ```
 
-Or just use the Cachix CLI:
+Or use the Cachix CLI:
 
 ```bash
-cachix use bottles-deflatpak
+cachix use bottles-native-plus
 ```
 
 ## Contributing
 
 Refer to the [Contributing Guide](CONTRIBUTING.md) and [Coding Guide](CODING_GUIDE.md).
 
-The included GitHub Actions workflow will compile and upload the binaries to automatically make a release. For Cachix setup instructions for Nix/NixOS, see the [GitHub Actions & Nix (Cachix)](CONTRIBUTING.md#github-actions--nix-cachix) section in the contributing guide.
+The included GitHub Actions workflow compiles the packages and uploads the release artifacts automatically. For Cachix setup instructions for Nix/NixOS, see the [GitHub Actions & Nix (Cachix)](CONTRIBUTING.md#github-actions--nix-cachix) section in the contributing guide.
 
 ## Upstream
 
@@ -206,4 +226,4 @@ This fork tracks [bottlesdevs/Bottles](https://github.com/bottlesdevs/Bottles). 
 
 ## License
 
-Bottles-Deflatpak is licensed under the [GPL-3.0](COPYING.md). Some vendored utilities are licensed under MIT — see file headers for details.
+Bottles Native+ is licensed under the [GPL-3.0](COPYING.md). Some vendored utilities are licensed under MIT — see file headers for details.

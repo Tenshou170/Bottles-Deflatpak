@@ -32,15 +32,15 @@ let
       ]);
   };
 
-  bottles-deflatpak-unwrapped = pkgs.callPackage ./nix/package.nix {
+  bottles-native-plus-unwrapped = pkgs.callPackage ./nix/package.nix {
     inherit version src;
     inherit (pkgs) file kmod;
     obs-vkcapture = pkgs.obs-studio-plugins.obs-vkcapture;
   };
 in
 pkgs.mkShell {
-  name = "bottles-deflatpak-dev";
-  inputsFrom = [ bottles-deflatpak-unwrapped ];
+  name = "bottles-native-plus-dev";
+  inputsFrom = [ bottles-native-plus-unwrapped ];
   nativeBuildInputs = with pkgs; [
     meson
     ninja

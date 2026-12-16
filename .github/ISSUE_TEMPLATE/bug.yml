@@ -12,8 +12,7 @@ body:
         **Use at least 10 characters. Issues with shorter titles are closed automatically.**
 
         ## 🙅 NO ISSUES FOR WINDOWS PROGRAMS NOT WORKING
-        **Bottles is a manager. If a program doesn't work, it's a Wine/Proton issue, NOT a Bottles bug.**
-        Please visit [WineHQ](https://www.winehq.org) and [ProtonDB](https://www.protondb.com).
+        **Bottles is a manager. If a program doesn't work, it's a Wine/Proton issue, NOT a Bottles bug.** Please visit [WineHQ](https://www.winehq.org) and [ProtonDB](https://www.protondb.com).
 
         ```text
         *******************************************************************************
@@ -61,11 +60,11 @@ body:
     id: package
     attributes:
       label: Package
-      description: How did you install Bottles-Deflatpak?
+      description: How did you install Bottles Native+?
       options:
-        - Arch Linux (AUR / bottles-deflatpak)
-        - Fedora / openSUSE (RPM)
-        - Debian / Ubuntu (DEB)
+        - Arch Linux (AUR / bottles-native-plus)
+        - Fedora / openSUSE (RPM: bottles-native-plus)
+        - Debian / Ubuntu (DEB: bottles-native-plus)
         - Nix / NixOS (Flake / package.nix)
         - Source / Tarball
     validations:
@@ -155,6 +154,8 @@ body:
 
           File "/app/share/bottles/bottles/backend/managers/manager.py", line 874, in update_config
             with open(os.path.join(bottle_path, "bottle.yml"), "w") as conf_file
+    validations:
+      required: false
 
   - type: textarea
     id: additional-context

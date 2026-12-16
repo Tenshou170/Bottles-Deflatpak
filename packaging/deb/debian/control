@@ -1,4 +1,4 @@
-Source: bottles-deflatpak
+Source: bottles-native-plus
 Section: utils
 Priority: optional
 Maintainer: Tenshou Zmeyev <tenshou170@gmail.com>
@@ -20,13 +20,13 @@ Build-Depends: debhelper-compat (= 13),
                python3-dev,
                python3-gi
 Standards-Version: 4.6.2
-Homepage: https://github.com/Tenshou170/Bottles-Deflatpak
+Homepage: https://github.com/Tenshou170/bottles-native-plus
 
-Package: bottles-deflatpak
+Package: bottles-native-plus
 Architecture: all
 Provides: bottles
-Conflicts: bottles
-Replaces: bottles
+Conflicts: bottles, bottles-deflatpak
+Replaces: bottles-deflatpak
 Depends: ${python3:Depends},
          ${misc:Depends},
          cabextract,
@@ -68,7 +68,7 @@ Recommends: gamemode,
             vulkan-tools
 Suggests: obs-vkcapture,
           vkbasalt
-Description: Easily manage wine and proton prefixes (Native Fork)
+Description: Easily manage wine and proton prefixes (native fork)
  Bottles lets you run Windows software on Linux, such as applications
  and games. It introduces a workflow that helps you organize by
  categorizing each software to your liking.

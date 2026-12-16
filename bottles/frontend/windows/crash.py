@@ -84,6 +84,7 @@ class CrashReportDialog(Adw.Window):
             """
             prevent_text = _(
                 """\
+
             This issue was reported 5 times and cannot be sent again.
             Report your feedback in one of the below existing reports."""
             )
@@ -146,7 +147,7 @@ class CrashReportDialog(Adw.Window):
         if there are no similar reports.
         """
         similar_issues = []
-        api_url = "https://api.github.com/repos/Tenshou170/Bottles-Deflatpak/issues?filter=all&state=all"
+        api_url = "https://api.github.com/repos/Tenshou170/bottles-native-plus/issues?filter=all&state=all"
         with contextlib.suppress(
             urllib.error.HTTPError,
             urllib.error.URLError,
@@ -168,5 +169,5 @@ class CrashReportDialog(Adw.Window):
 
     def __open_github(self, widget, log):
         Gio.AppInfo.launch_default_for_uri(
-            "https://github.com/Tenshou170/Bottles-Deflatpak/issues/new/choose", None
+            "https://github.com/Tenshou170/bottles-native-plus/issues/new/choose", None
         )

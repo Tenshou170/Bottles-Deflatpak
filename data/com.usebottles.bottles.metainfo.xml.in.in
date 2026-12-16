@@ -23,7 +23,7 @@
     <color type="primary" scheme_preference="dark">#892119</color>
   </branding>
   <description>
-    <p>Bottles lets you run Windows software on Linux, such as applications and games. This fork (Bottles-Deflatpak) is specifically optimized for native Linux execution and NixOS support, removing Flatpak-specific sandboxing assumptions while providing a robust FHS-based environment.</p>
+    <p>Bottles lets you run Windows software on Linux, such as applications and games. This fork (Bottles Native+) is optimized for native Linux execution, with packaging support for RPM, DEB, Arch, and Nix/NixOS.</p>
     <p>It introduces a workflow that helps you organize by categorizing each software to your liking. Bottles provides several tools and integrations to help you manage and optimize your applications.</p>
     <p>Features:</p>
     <ul>
@@ -71,12 +71,12 @@
   <translation type="gettext">com.usebottles.bottles</translation>
   <content_rating type="oars-1.1"/>
   <url type="homepage">https://usebottles.com</url>
-  <url type="bugtracker">https://github.com/Tenshou170/Bottles-Deflatpak/issues</url>
+  <url type="bugtracker">https://github.com/Tenshou170/bottles-native-plus/issues</url>
   <url type="help">https://docs.usebottles.com</url>
   <url type="donation">https://usebottles.com/funding</url>
   <url type="translate">https://hosted.weblate.org/engage/bottles</url>
-  <url type="vcs-browser">https://github.com/Tenshou170/Bottles-Deflatpak</url>
-  <url type="contribute">https://github.com/Tenshou170/Bottles-Deflatpak/blob/main/CONTRIBUTING.md</url>
+  <url type="vcs-browser">https://github.com/Tenshou170/bottles-native-plus</url>
+  <url type="contribute">https://github.com/Tenshou170/bottles-native-plus/blob/main/CONTRIBUTING.md</url>
   <recommends>
     <control>pointing</control>
     <control>keyboard</control>
@@ -655,7 +655,7 @@
           <li>The Onboard Dialog now displays which operations are being performed</li>
           <li>Added the ability to cancel component downloads</li>
           <li>Enabled the Sandbox feature</li>
-          <li>Improved copy performance by transferring data in chunks instead of byte by byte</li>
+          <li>Improved copy performance by transferring data in chunks instead of byte-by-byte</li>
           <li>Fixed an issue where orphaned entries were not removed from the library after uninstalling a program</li>
           <li>Fixed a bug that prevented the configuration from loading in certain cases</li>
           <li>Font smoothing is now enabled by default</li>
@@ -923,12 +923,24 @@
           <li>More variables for installer scripting</li>
           <li>Fix onboard dialog showing "All ready" while it was not ready</li>
           <li>Improvement to build system</li>
-          <li>Enabling VKD3D by default when creating bottles for gaming</li>
-          <li>Fix crashes when reading Steam files with bad encodings</li>
-          <li>Fix components not updated correctly in the UI after installation/uninstallation</li>
-          <li>More FSR fixes</li>
-          <li>Fix the issue when a program closes after it was launched from "Run executable"</li>
-          <li>and many, many, many more!</li>
+        </ul>
+      </description>
+    </release>
+    <release version="49.1" date="2022-12-15">
+      <description translate="no">
+        <ul>
+          <li>Fixed crash when using a custom bottle directory</li>
+          <li>Updated translations</li>
+        </ul>
+      </description>
+    </release>
+    <release version="49.0" date="2022-12-15">
+      <description translate="no">
+        <ul>
+          <li>Added a bottle import wizard</li>
+          <li>Added a bottle backup/restore feature</li>
+          <li>Fixed desktop entry creation with custom bottle directories</li>
+          <li>Updated translations</li>
         </ul>
       </description>
     </release>

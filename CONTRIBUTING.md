@@ -1,4 +1,4 @@
-# Contributing to Bottles-Deflatpak
+# Contributing to Bottles Native+
 
 Thanks for taking the time to contribute :heart:!
 
@@ -7,10 +7,10 @@ Thanks for taking the time to contribute :heart:!
 Before reporting a problem, please make sure that:
 
 1. The [upstream Bottles documentation](https://docs.usebottles.com) does not cover your problem
-2. The problem has not already been reported in the [issue tracker](https://github.com/THShafi170/Bottles-Deflatpak/issues)
-3. The problem is reproducible with a native (non-Flatpak) build of Bottles-Deflatpak
+2. The problem has not already been reported in the [issue tracker](https://github.com/Tenshou170/bottles-native-plus/issues)
+3. The problem is reproducible with a native (non-Flatpak) build of Bottles Native+
 
-If all apply, then please [open a new issue](https://github.com/THShafi170/Bottles-Deflatpak/issues/new).
+If all apply, then please [open a new issue](https://github.com/Tenshou170/bottles-native-plus/issues/new).
 
 > **Note:** If your issue also affects the upstream Flatpak version of Bottles, please report it to [bottlesdevs/Bottles](https://github.com/bottlesdevs/Bottles/issues) instead.
 
@@ -25,9 +25,9 @@ If all apply, then please [open a new issue](https://github.com/THShafi170/Bottl
 
 If you have forked this repository and want to automate your Nix builds with binary caching, you can set up Cachix in your own CI/CD pipeline:
 
-1.  **Create a Cache**: Sign up at [cachix.org](https://cachix.org) and create a new public or private cache.
-2.  **Auth Token**: Generate an **Auth Token** in your cache settings.
-3.  **GH Secrets**: Add the following secrets to your GitHub repository (**Settings > Secrets and variables > Actions**):
+1.  **Create a Cache:** Sign up at [cachix.org](https://cachix.org) and create a new public or private cache.
+2.  **Auth Token:** Generate an **Auth Token** in your cache settings.
+3.  **GH Secrets:** Add the following secrets to your GitHub repository (**Settings > Secrets and variables > Actions**):
     -   `CACHIX_CACHE_NAME`: The name of your Cachix cache (e.g., `my-bottles-cache`).
     -   `CACHIX_AUTH_TOKEN`: Your generated authentication token.
 

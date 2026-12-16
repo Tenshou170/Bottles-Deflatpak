@@ -21,7 +21,7 @@ jobs:
           VERSION=$(grep -oP "version: '\K[^']+" meson.build | head -1)
           SPEC=$(grep -oP '^Version:\s+\K\S+' packaging/rpm/bottles.spec)
           PKGBUILD=$(grep -oP '^pkgver=\K\S+' packaging/aur/PKGBUILD)
-          DEB=$(grep -oP '^bottles-deflatpak \(\K[^)]+' packaging/deb/debian/changelog | head -1)
+          DEB=$(grep -oP '^bottles-native-plus \(\K[^)]+' packaging/deb/debian/changelog | head -1)
           NIX=$(cat VERSION)
           status=0
           check() {
@@ -177,12 +177,12 @@ jobs:
           VERSION=$(grep -oP "version: '\K[^']+" meson.build | head -1)
           cp packaging/aur/PKGBUILD .
           # Use local source files for the build
-          tar -h --exclude=.git --transform "s|^|Bottles-Deflatpak-${VERSION}/|" -czf /tmp/bottles-v${VERSION}.tar.gz .
+          tar -h --exclude=.git --transform "s|^|Bottles-Native-Plus-${VERSION}/|" -czf /tmp/bottles-v${VERSION}.tar.gz .
           mv /tmp/bottles-v${VERSION}.tar.gz .
 
           # Update PKGBUILD for local build
           sed -i "s#pkgver=.*#pkgver=${VERSION}#" PKGBUILD
-          sed -i "s#source=.*#source=(\"bottles-v${VERSION}.tar.gz\")#" PKGBUILD
+          sed -i "s#source=.*#source=(\\\"bottles-v${VERSION}.tar.gz\\\")#" PKGBUILD
           sed -i "s#sha256sums=.*#sha256sums=('SKIP')#" PKGBUILD
 
           chown builder:builder ./*
@@ -233,13 +233,13 @@ jobs:
           cp -r packaging/deb/debian .
           # Use -d to skip build dependency check (satisfied by pip meson)
           dpkg-buildpackage -d -us -uc -b
-          mv ../bottles-deflatpak_*.deb .
+          mv ../bottles-native-plus_*.deb .
 
       - name: Upload DEB
         uses: actions/upload-artifact@v6
         with:
           name: deb-package
-          path: "bottles-deflatpak_*.deb"
+          path: "bottles-native-plus_*.deb"
 
   rpm:
     name: "Build Fedora/openSUSE Package (.rpm)"
@@ -274,7 +274,7 @@ jobs:
           mkdir -p rpmbuild/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
           # Use tar --transform to add the required directory prefix
           # Use -h to dereference symlinks, ensuring translation aliases are included as real files
-          tar -h --exclude=.git --exclude=rpmbuild --transform "s|^|Bottles-Deflatpak-${VERSION}/|" -czf rpmbuild/SOURCES/bottles-v${VERSION}.tar.gz .
+          tar -h --exclude=.git --exclude=rpmbuild --transform "s|^|Bottles-${VERSION}/|" -czf rpmbuild/SOURCES/bottles-v${VERSION}.tar.gz .
 
           cp packaging/rpm/bottles.spec rpmbuild/SPECS/
           sed -i "s|Source0:.*|Source0: bottles-v${VERSION}.tar.gz|" rpmbuild/SPECS/bottles.spec
@@ -303,7 +303,7 @@ jobs:
           # The action will automatically push all new store paths created in the build step below.
       - name: Build Nix Packages
         run: |
-          nix build .#bottles-deflatpak .#bottles-deflatpak-unwrapped \
+          nix build .#bottles-native-plus .#bottles-native-plus-unwrapped \
             --extra-experimental-features "nix-command flakes" \
             --print-build-logs
 

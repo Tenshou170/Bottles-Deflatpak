@@ -45,11 +45,11 @@ let
   });
 in
 python3Packages.buildPythonApplication {
-  pname = "bottles-deflatpak-unwrapped";
+  pname = "bottles-native-plus-unwrapped";
   inherit version src;
 
   # Note: sandbox-specific patches from upstream nixpkgs are skipped because
-  # this fork (Bottles-Deflatpak) already runs natively on the host.
+  # this fork (Bottles Native+) already runs natively on the host.
 
   nativeBuildInputs = [
     blueprint-compiler
@@ -126,7 +126,7 @@ python3Packages.buildPythonApplication {
 
   meta = {
     description = "Easy-to-use wineprefix manager (native fork)";
-    homepage = "https://github.com/Tenshou170/Bottles-Deflatpak";
+    homepage = "https://github.com/Tenshou170/bottles-native-plus";
     license = lib.licenses.gpl3Only;
     platforms = lib.platforms.linux;
     mainProgram = "bottles";

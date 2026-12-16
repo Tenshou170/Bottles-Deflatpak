@@ -1,16 +1,17 @@
-Name:       bottles-deflatpak
+Name:       bottles-native-plus
 Version:    67.12
 Release:    1
 Summary:    Run Windows in a Bottle (native fork, no Flatpak)
 Provides:   bottles = %{version}-%{release}
 Conflicts:  bottles
-Obsoletes:  bottles < %{version}-%{release}
+Conflicts:  bottles-deflatpak
+Obsoletes:  bottles-deflatpak < %{version}-%{release}
 
 # The following two files are licensed as MIT:
 # bottles/backend/models/vdict.py
 # bottles/backend/utils/vdf.py
 License:    GPL-3.0-or-later AND MIT
-URL:        https://github.com/Tenshou170/Bottles-Deflatpak
+URL:        https://github.com/Tenshou170/bottles-native-plus
 Source0:    bottles-v%{version}.tar.gz
 
 BuildArch:      noarch
@@ -104,7 +105,7 @@ Features:
 - Backup and restore
 
 %prep
-%autosetup -n Bottles-Deflatpak-%{version} -p1
+%autosetup -n Bottles-%{version} -p1
 
 
 %build
@@ -139,6 +140,7 @@ desktop-file-validate %buildroot%_datadir/applications/*.desktop
 %changelog
 * Mon Dec 14 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.12-1
 - Sync with upstream 67.12
+- Rename package to bottles-native-plus
 - Keep the native bwrap sandbox and drop reintroduced Flatpak/cpak code
 - Apply bottle templates to existing bottles
 - Keep bottles with duplicate names visible
