@@ -1,4 +1,4 @@
-name: CI/CD
+name: Build and Release
 
 on:
   pull_request:
@@ -6,7 +6,7 @@ on:
 
 jobs:
   validate:
-    name: "Validate & Version"
+    name: "Validate Package Versions"
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
@@ -36,22 +36,6 @@ jobs:
           check packaging/deb/debian/changelog "$DEB"
           check VERSION "$NIX"
           exit $status
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
-      - name: Install system dependencies for pre-commit hooks
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            libcairo2-dev \
-            libgirepository-2.0-dev \
-            gobject-introspection \
-            gir1.2-gtk-4.0 \
-            libgtk-4-dev \
-            pkg-config
-          pip install pre-commit
-      - name: Run pre-commit
-        run: pre-commit run --all-files
 
   tarball:
     name: "Build Binary Tarball (.tar.gz)"
@@ -311,7 +295,7 @@ jobs:
 
   release:
     name: "Create/Update Release"
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: [validate, tarball, arch, deb, rpm, nix]
     runs-on: ubuntu-latest
     permissions:

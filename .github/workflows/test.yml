@@ -1,48 +1,24 @@
-name: Test changes and Packaging
+name: Tests
 
 on:
   pull_request:
-    paths:
-      - 'bottles/**'
-      - 'data/**'
-      - 'meson.build'
-      - 'meson_options.txt'
-      - 'build-packages.sh'
-      - 'pyproject.toml'
-      - 'requirements.txt'
-      - 'requirements.dev.txt'
-      - '.github/workflows/test.yml'
   push:
     branches:
       - main
-    paths:
-      - 'bottles/**'
-      - 'data/**'
-      - 'meson.build'
-      - 'meson_options.txt'
-      - 'build-packages.sh'
-      - 'pyproject.toml'
-      - 'requirements.txt'
-      - 'requirements.dev.txt'
-      - '.github/workflows/test.yml'
+
+permissions:
+  contents: read
 
 jobs:
-  validate:
-    name: "Validate & Version"
+  pre-commit:
+    name: Run Pre-commit
     runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7.0.1
-      - name: Extract version
-        id: version
-        run: |
-          VERSION=$(grep -oP "version: '\K[^']+" meson.build | head -1)
-          echo "version=v$VERSION" >> $GITHUB_OUTPUT
       - uses: actions/setup-python@v7
         with:
           python-version: "3.x"
-      - name: Install system dependencies for pre-commit hooks
+      - name: Install pre-commit dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -52,13 +28,13 @@ jobs:
             gir1.2-gtk-4.0 \
             libgtk-4-dev \
             pkg-config
-          pip install pre-commit
+          python -m pip install pre-commit
       - name: Run pre-commit
         run: pre-commit run --all-files
 
   unit-tests:
-    name: "Run Unit Tests"
-    needs: [validate]
+    name: Run Unit Tests
+    needs: [pre-commit]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -98,41 +74,3 @@ jobs:
           meson compile -C build
       - name: Run test suite
         run: xvfb-run -a python -m pytest bottles/tests/ -v
-
-  tarball:
-    name: "Build Binary Tarball (.tar.gz)"
-    needs: [validate]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - name: Install Build Dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            meson \
-            ninja-build \
-            blueprint-compiler \
-            gettext \
-            desktop-file-utils \
-            appstream \
-            python3-dev \
-            python3-pip \
-            libglib2.0-dev \
-            libglib2.0-bin \
-            libgtk-4-dev \
-            libadwaita-1-dev \
-            gir1.2-gtk-4.0 \
-            gir1.2-adw-1
-          sudo pip3 install --break-system-packages "meson>=1.5.0"
-          meson --version
-
-      - name: Build Tarball Package
-        run: |
-          chmod +x build-packages.sh
-          ./build-packages.sh
-
-      - name: Upload Tarball
-        uses: actions/upload-artifact@v6
-        with:
-          name: binary-tarball
-          path: "*.tar.gz"

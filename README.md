@@ -226,7 +226,7 @@ cachix use bottles-native-plus
 
 Refer to the [Contributing Guide](CONTRIBUTING.md) and [Coding Guide](CODING_GUIDE.md).
 
-The included GitHub Actions workflow compiles the packages and uploads the release artifacts automatically. For Cachix setup instructions for Nix/NixOS, see the [GitHub Actions & Nix (Cachix)](CONTRIBUTING.md#github-actions--nix-cachix) section in the contributing guide.
+The GitHub Actions test workflow runs pre-commit checks and unit tests on pull requests and main-branch pushes. A separate release workflow validates package versions and builds packages for pull requests; manually dispatch it on `main` to publish release artifacts. For Cachix setup instructions for Nix/NixOS, see the [GitHub Actions & Nix (Cachix)](CONTRIBUTING.md#github-actions--nix-cachix) section in the contributing guide.
 
 ## Upstream
 

@@ -33,7 +33,7 @@ ignore = ["F402", "E722", "E741"]
 "tests/test_fvs.py" = ["F401"]
 
 [tool.mypy]
-# Matches the pre-commit.yml mypy hook: mypy --pretty
+# Matches the test workflow's mypy hook: mypy --pretty
 
 [[tool.mypy.overrides]]
 module = ["gi", "gi.*", "freezegun", "freezegun.*", "vkbasalt", "vkbasalt.*", "pefile", "patoolib", "yara"]
