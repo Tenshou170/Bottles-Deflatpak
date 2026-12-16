@@ -30,10 +30,12 @@ Requires:       gtk4
 Requires:       gtksourceview5
 Requires:       hicolor-icon-theme
 Requires:       libadwaita >= 1.1.99
+Requires:       libsecret
 Requires:       7zip                    %dnl # needed for archive extraction (7z)
 Requires:       patool
 Requires:       xdpyinfo                %dnl # needed by the display util
 Requires:       ImageMagick             %dnl # needed for icon conversion
+Requires:       libportal
 Requires:       libportal-gtk4
 Requires:       bubblewrap              %dnl # needed for native sandboxing
 Requires:       umu-launcher            %dnl # needed for UMU support

@@ -53,6 +53,9 @@ jobs:
             gir1.2-adw-1 \
             gir1.2-gtk-4.0 \
             gir1.2-gtksource-5 \
+            gir1.2-secret-1 \
+            gir1.2-xdp-1.0 \
+            gir1.2-xdpgtk4-1.0 \
             gobject-introspection \
             imagemagick \
             libadwaita-1-dev \
@@ -60,6 +63,8 @@ jobs:
             libgirepository-2.0-dev \
             libgtk-4-dev \
             libgtksourceview-5-dev \
+            libportal1 \
+            libportal-gtk4-1 \
             pkg-config \
             xvfb \
             x11-utils \

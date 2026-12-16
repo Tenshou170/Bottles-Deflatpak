@@ -22,6 +22,8 @@ depends=(
   icoextract
   imagemagick
   libadwaita
+  libsecret
+  libportal
   libportal-gtk4
   7zip
   patool
