@@ -8,6 +8,8 @@ from unittest.mock import Mock
 import gi
 import pytest
 
+from bottles.backend.utils import threading as threading_utils
+
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("GtkSource", "5")
@@ -23,7 +25,8 @@ from bottles.frontend.widgets import program
 
 
 @pytest.fixture
-def entry():
+def entry(monkeypatch):
+    monkeypatch.setattr(threading_utils.logging, "write_log", Mock())
     run, stop = Gtk.Button(), Gtk.Button()
     run.set_visible(False)
     stop.set_visible(True)
