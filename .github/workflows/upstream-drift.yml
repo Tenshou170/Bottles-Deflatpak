@@ -1,0 +1,160 @@
+name: Upstream Drift
+
+on:
+  schedule:
+    - cron: "17 8 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    name: Compare upstream changes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Fetch upstream main
+        run: git fetch --no-tags https://github.com/bottlesdevs/Bottles.git main
+
+      - name: Compare fork and upstream
+        id: compare
+        run: |
+          python - <<'PY'
+          import html
+          import os
+          import subprocess
+
+          def git(*args):
+              return subprocess.check_output(["git", *args]).decode().strip()
+
+          base = git("merge-base", "HEAD", "FETCH_HEAD")
+
+          def changed_paths(left, right):
+              data = subprocess.check_output(
+                  ["git", "diff", "--name-only", "-z", left, right]
+              )
+              return sorted(
+                  {os.fsdecode(path) for path in data.split(b"\0") if path}
+              )
+
+          fork_paths = changed_paths(base, "HEAD")
+          upstream_paths = changed_paths(base, "FETCH_HEAD")
+          overlap = sorted(set(fork_paths) & set(upstream_paths))
+          intentional_paths = {"cpak.json"}
+          intentional_overlap = sorted(set(overlap) & intentional_paths)
+          actionable_overlap = sorted(set(overlap) - intentional_paths)
+          upstream_commits = git("rev-list", "--count", f"{base}..FETCH_HEAD")
+          fork_commits = git("rev-list", "--count", f"{base}..HEAD")
+
+          targets = set()
+          for path in actionable_overlap:
+              if path == "bottles/backend/health.py":
+                  targets.add("bottles/tests/backend/test_health.py")
+              elif path == "bottles/backend/wine/prefix.py":
+                  targets.add("bottles/tests/backend/wine/test_prefix_migration.py")
+              elif path == "bottles/backend/managers/sandbox.py":
+                  targets.add("bottles/tests/backend/manager/test_sandbox.py")
+              elif path.startswith("bottles/backend/umu/"):
+                  targets.add("bottles/tests/backend/umu/")
+              elif path.startswith("bottles/backend/wine/"):
+                  targets.add("bottles/tests/backend/wine/")
+              elif path.startswith("bottles/backend/managers/"):
+                  targets.add("bottles/tests/backend/manager/")
+              elif path.startswith("bottles/frontend/"):
+                  targets.add("bottles/tests/frontend/")
+              elif path.startswith(("bottles/", "data/")) or path in {
+                  "meson.build",
+                  "meson_options.txt",
+              }:
+                  targets.add("bottles/tests/")
+
+          def path_list(paths):
+              if not paths:
+                  return "_None._\n"
+              items = []
+              for path in paths:
+                  safe_path = html.escape(path).replace("\n", "&#10;").replace(
+                      "\r", "&#13;"
+                  )
+                  items.append(f"<li><code>{safe_path}</code></li>")
+              return "<ul>\n" + "\n".join(items) + "\n</ul>\n"
+
+          summary = f"""### Upstream drift report
+
+          - Common base: `{base[:12]}`
+          - Fork-only commits: {fork_commits}
+          - Upstream-only commits: {upstream_commits}
+
+          #### Upstream-changed paths
+          {path_list(upstream_paths)}
+          #### Potential fork/upstream overlaps
+          {path_list(actionable_overlap)}
+          #### Known intentional differences
+          {path_list(intentional_overlap)}
+          """
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as file:
+              file.write(summary)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as file:
+              file.write(
+                  f"has_overlap={'true' if actionable_overlap else 'false'}\n"
+              )
+              file.write("targets<<TARGETS\n")
+              file.write("\n".join(sorted(targets)))
+              file.write("\nTARGETS\n")
+              file.write(f"has_tests={'true' if targets else 'false'}\n")
+          PY
+
+      - name: Install system test dependencies
+        if: steps.compare.outputs.has_tests == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            blueprint-compiler \
+            bubblewrap \
+            cabextract \
+            dbus-x11 \
+            gettext \
+            gir1.2-adw-1 \
+            gir1.2-gtk-4.0 \
+            gir1.2-gtksource-5 \
+            gobject-introspection \
+            imagemagick \
+            libadwaita-1-dev \
+            libcairo2-dev \
+            libgirepository-2.0-dev \
+            libgtk-4-dev \
+            libgtksourceview-5-dev \
+            pkg-config \
+            xvfb \
+            x11-utils \
+            7zip
+
+      - name: Install Python test dependencies
+        if: steps.compare.outputs.has_tests == 'true'
+        run: |
+          python -m pip install --upgrade "meson>=1.5.0"
+          python -m pip install -r requirements.txt -r requirements.dev.txt
+
+      - name: Build test resources
+        if: steps.compare.outputs.has_tests == 'true'
+        run: |
+          meson setup build --prefix=/usr
+          meson compile -C build
+
+      - name: Run focused regression tests
+        if: steps.compare.outputs.has_tests == 'true'
+        env:
+          TEST_TARGETS: ${{ steps.compare.outputs.targets }}
+        run: |
+          mapfile -t targets <<<"$TEST_TARGETS"
+          xvfb-run -a python -m pytest "${targets[@]}" -v
+
+      - name: Explain skipped tests
+        if: steps.compare.outputs.has_overlap == 'true' && steps.compare.outputs.has_tests != 'true'
+        run: |
+          echo "No maintained test selector matches the overlapping upstream paths; review the drift report." >> "$GITHUB_STEP_SUMMARY"
