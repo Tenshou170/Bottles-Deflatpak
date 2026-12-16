@@ -43,7 +43,7 @@ Unlike upstream, this fork is stripped of Flatpak assumptions. It uses your syst
 
 #### 🛡️ Security: Hardened Native Sandboxing
 
-The standard container model is replaced with a **deny-by-default** sandbox powered by `bubblewrap`. You have granular control over what resources, such as GPU, display, sound, and network, are shared with Windows applications.
+The standard container model is replaced with a **deny-by-default** sandbox powered by `bubblewrap`. You have granular control over what resources, such as GPU, display, sound, and network, are shared with Windows applications. If a bottle's Dedicated Sandbox is enabled but `bubblewrap` is unavailable, launch fails with an explicit error instead of silently running unsandboxed.
 
 #### 🎮 Compatibility: Modernized Proton Support
 
@@ -93,7 +93,7 @@ You can also use `build-packages.sh` to produce an installable tarball:
 - GTK 4, libadwaita (≥ 1.2), and GtkSourceView 5 development packages
 - Python 3 with the dependencies listed in `requirements.txt`
 - `cabextract`, `7zip` (or `p7zip`), `xdpyinfo`, `ImageMagick`
-- `bubblewrap` (optional, for hardened sandboxing)
+- `bubblewrap` (optional; required when a bottle's Dedicated Sandbox is enabled)
 - `umu-launcher` (optional, for enhanced Proton support)
 
 ### Build & Install
@@ -109,6 +109,14 @@ sudo meson install -C build
 ```bash
 bottles
 ```
+
+### Diagnose host readiness
+
+Run `bottles-cli info health-check` to inspect graphics, runtime tools, and
+launch prerequisites. Use `-j` for JSON output. The readiness section probes
+whether Bubblewrap can create the namespaces required by Dedicated Sandbox and
+whether a usable UMU launcher is available; it reports suggested actions but
+does not install or change system packages.
 
 ### Uninstall
 
@@ -222,7 +230,7 @@ The included GitHub Actions workflow compiles the packages and uploads the relea
 
 ## Upstream
 
-This fork tracks [bottlesdevs/Bottles](https://github.com/bottlesdevs/Bottles). Upstream documentation is available at [docs.usebottles.com](https://docs.usebottles.com).
+This fork tracks [bottlesdevs/Bottles](https://github.com/bottlesdevs/Bottles). A weekly and manually triggerable GitHub Actions workflow reports upstream drift, separates known intentional differences, and runs focused regression tests for overlapping code paths when available. It does not merge or rebase upstream code automatically. Upstream documentation is available at [docs.usebottles.com](https://docs.usebottles.com).
 
 ## License
 
