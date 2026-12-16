@@ -28,6 +28,7 @@ from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.wine.wineboot import WineBoot
 from bottles.backend.wine.executor import WineExecutor
+from bottles.backend.wine.pathing import ProgramPathResolver
 from bottles.backend.wine.winedbg import WineDbg
 from bottles.frontend.utils.gtk import GtkUtils
 from bottles.frontend.utils.program import guard_program_launch
@@ -409,8 +410,16 @@ class LibraryEntry(Gtk.Box):
 
         def proceed(sandbox_override, exec_path):
             program = self.program
-            if exec_path and exec_path != self.program.get("path"):
-                program = {**self.program, "path": exec_path}
+            source_path = ProgramPathResolver.source_path(
+                self.program
+            ) or self.program.get("path")
+            if exec_path and exec_path != source_path:
+                program = {
+                    **self.program,
+                    "path": exec_path,
+                    "path_override": None,
+                    "path_mode": 0,
+                }
             self.window.show_toast(_('Launching "{0}"…').format(self.program["name"]))
             RunAsync(
                 WineExecutor.run_program,
@@ -426,7 +435,11 @@ class LibraryEntry(Gtk.Box):
             self.config,
             self.program,
             lambda: guard_sandbox_launch(
-                self.window, self.config, self.program.get("path"), proceed
+                self.window,
+                self.config,
+                ProgramPathResolver.source_path(self.program)
+                or self.program.get("path"),
+                proceed,
             ),
         )
 

@@ -2,6 +2,7 @@ from gettext import gettext as _
 
 from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.utils.threading import RunAsync
+from bottles.backend.wine.pathing import ProgramPathResolver
 
 
 def guard_program_launch(window, config, program, on_ready, on_check=None):
@@ -22,5 +23,5 @@ def guard_program_launch(window, config, program, on_ready, on_check=None):
         ManagerUtils.program_exists,
         callback=checked,
         config=config,
-        path=program.get("path"),
+        path=ProgramPathResolver.source_path(program) or program.get("path"),
     )

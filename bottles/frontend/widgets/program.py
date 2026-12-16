@@ -30,6 +30,7 @@ from bottles.backend.models.result import Result
 from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.wine.executor import WineExecutor
+from bottles.backend.wine.pathing import ProgramPathResolver
 from bottles.backend.wine.uninstaller import Uninstaller
 from bottles.backend.wine.winedbg import WineDbg
 from bottles.backend.wine.wineserver import WineServer
@@ -130,7 +131,9 @@ class ProgramEntry(Adw.ActionRow):
         self.img_program.set_valign(Gtk.Align.CENTER)
         extract_program_icon = False
         program_name = self.program.get("name", "")
-        program_path = self.program.get("path")
+        program_path = ProgramPathResolver.source_path(
+            self.program
+        ) or self.program.get("path")
         if (
             program_icon == "com.usebottles.bottles-program"
             and not is_steam
@@ -202,7 +205,10 @@ class ProgramEntry(Adw.ActionRow):
                     exists is False and not error
                 ),
                 config=config,
-                path=self.program.get("path"),
+                path=(
+                    ProgramPathResolver.source_path(self.program)
+                    or self.program.get("path")
+                ),
             )
 
     def __program_icon_ready(self, icon, error):
@@ -223,7 +229,9 @@ class ProgramEntry(Adw.ActionRow):
 
             # Get bottle path and program path
             bottle_path = ManagerUtils.get_bottle_path(self.config)
-            program_path = self.program.get("path", "")
+            program_path = ProgramPathResolver.source_path(
+                self.program
+            ) or self.program.get("path", "")
 
             if not program_path:
                 return
@@ -261,7 +269,9 @@ class ProgramEntry(Adw.ActionRow):
 
         self.pop_actions.popdown()  # Close the menu before opening dialog
 
-        program_path = self.program.get("path", "")
+        program_path = ProgramPathResolver.source_path(
+            self.program
+        ) or self.program.get("path", "")
         bottle_path = ManagerUtils.get_bottle_path(self.config)
         program_id = _compute_program_id(self.config.Name, bottle_path, program_path)
 
@@ -324,7 +334,7 @@ class ProgramEntry(Adw.ActionRow):
 
     def __check_security_and_launch(self, with_terminal=False):
 
-        path = self.program.get("path")
+        path = ProgramPathResolver.source_path(self.program) or self.program.get("path")
         if (
             not path
             or not os.path.isfile(path)
@@ -353,8 +363,16 @@ class ProgramEntry(Adw.ActionRow):
     def __launch_program(self, with_terminal=False):
         def proceed(sandbox_override, exec_path):
             program = self.program
-            if exec_path and exec_path != self.program.get("path"):
-                program = {**self.program, "path": exec_path}
+            source_path = ProgramPathResolver.source_path(
+                self.program
+            ) or self.program.get("path")
+            if exec_path and exec_path != source_path:
+                program = {
+                    **self.program,
+                    "path": exec_path,
+                    "path_override": None,
+                    "path_mode": 0,
+                }
             timing = {}
 
             def _run():
@@ -371,7 +389,7 @@ class ProgramEntry(Adw.ActionRow):
             def done(result=False, error=False):
                 self.__reset_buttons(True if error else result, error)
                 start = timing.get("start")
-                path = self.program.get("path")
+                path = ProgramPathResolver.source_path(program) or program.get("path")
                 if (
                     not error
                     and not with_terminal
@@ -388,7 +406,10 @@ class ProgramEntry(Adw.ActionRow):
             self.__reset_buttons()
 
         guard_sandbox_launch(
-            self.window, self.config, self.program.get("path"), proceed
+            self.window,
+            self.config,
+            ProgramPathResolver.source_path(self.program) or self.program.get("path"),
+            proceed,
         )
 
     def __offer_eagle_scan(self, path):
@@ -875,7 +896,10 @@ class ProgramEntry(Adw.ActionRow):
                         icon = icon_path
                     else:
                         icon = ManagerUtils.extract_icon(
-                            self.config, self.program["name"], self.program["path"]
+                            self.config,
+                            self.program["name"],
+                            ProgramPathResolver.source_path(self.program)
+                            or self.program["path"],
                         )
                 data["icon"] = icon
 
@@ -930,7 +954,8 @@ class ProgramEntry(Adw.ActionRow):
             steam_manager.add_shortcut,
             update,
             program_name=self.program["name"],
-            program_path=self.program["path"],
+            program_path=ProgramPathResolver.source_path(self.program)
+            or self.program["path"],
         )
 
     def update_playtime(self, playtime_service):
@@ -943,7 +968,9 @@ class ProgramEntry(Adw.ActionRow):
         if not playtime_service or not playtime_service.is_enabled():
             return
 
-        program_path = self.program.get("path", "")
+        program_path = ProgramPathResolver.source_path(
+            self.program
+        ) or self.program.get("path", "")
         if not program_path:
             return
 

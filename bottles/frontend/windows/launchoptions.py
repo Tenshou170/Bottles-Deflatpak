@@ -23,6 +23,7 @@ from gi.repository import Adw, GLib, GObject, Gtk
 from bottles.backend.logger import Logger
 from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.utils.vulkan import VulkanUtils
+from bottles.backend.wine.pathing import ProgramPathResolver
 
 
 def set_autostart_enabled(parent, enabled: bool, callback):
@@ -271,10 +272,13 @@ class LaunchOptionsDialog(Adw.Window):
             if program.get("post_script_args") not in ("", None):
                 self.entry_post_script_args.set_text(program["post_script_args"])
 
+        source_path = ProgramPathResolver.source_path(self.program) or self.program.get(
+            "path", ""
+        )
         if program.get("folder") not in (
             "",
             None,
-            ManagerUtils.get_exe_parent_dir(self.config, self.program["path"]),
+            ManagerUtils.get_exe_parent_dir(self.config, source_path),
         ):
             self.action_cwd.set_subtitle(program["folder"])
             self.btn_cwd_reset.set_visible(True)
@@ -505,8 +509,11 @@ class LaunchOptionsDialog(Adw.Window):
         """
         This function reset the script path.
         """
+        source_path = ProgramPathResolver.source_path(self.program) or self.program.get(
+            "path", ""
+        )
         self.program["folder"] = ManagerUtils.get_exe_parent_dir(
-            self.config, self.program["path"]
+            self.config, source_path
         )
         self.action_cwd.set_subtitle(self.__default_cwd_msg)
         self.btn_cwd_reset.set_visible(False)
