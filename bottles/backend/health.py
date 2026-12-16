@@ -18,6 +18,9 @@
 import contextlib
 import os
 import shutil
+import subprocess
+import sys
+from pathlib import Path
 
 
 from bottles.backend.logger import Logger
@@ -28,6 +31,7 @@ from bottles.backend.utils.file import FileUtils
 from bottles.backend.utils.generic import is_glibc_min_available
 from bottles.backend.utils.gpu import GPUUtils
 from bottles.backend.utils.vulkan import VulkanUtils
+from bottles.backend.umu.provider import UmuProvider, UmuProviderError
 
 logging = Logger()
 
@@ -53,6 +57,15 @@ class HealthChecker:
     kernel: str = ""
     kernel_version: str = ""
     bottles_envs: dict = {}
+    bubblewrap: bool = False
+    sandbox_usable: bool = False
+    sandbox_detail: str = ""
+    sandbox_action: str = ""
+    umu_available: bool = False
+    umu_version: str | None = None
+    umu_source: str | None = None
+    umu_detail: str = ""
+    umu_action: str = ""
 
     def __init__(self):
         self.file_utils = FileUtils()
@@ -65,6 +78,8 @@ class HealthChecker:
         self.glibc_min = is_glibc_min_available()
         self.bottles_envs = self.get_bottles_envs()
         self.check_tools()
+        self.check_sandbox_readiness()
+        self.check_umu_readiness()
         self.check_system_info()
 
     def check_tools(self):
@@ -100,7 +115,7 @@ class HealthChecker:
             # Check for python modules or binaries
             if tool in ["icoextract", "pefile", "markdown", "patool"]:
                 try:
-                    __import__(tool)
+                    __import__("patoolib" if tool == "patool" else tool)
                     setattr(self, tool, True)
                 except ImportError:
                     setattr(self, tool, False)
@@ -110,6 +125,84 @@ class HealthChecker:
         self.disk = self.get_disk_data()
         self.ram = {"MemTotal": "n/a", "MemAvailable": "n/a"}
         self.get_ram_data()
+
+    def check_sandbox_readiness(self):
+        bwrap = shutil.which("bwrap")
+        self.bubblewrap = bool(bwrap)
+        self.sandbox_usable = False
+        if not bwrap:
+            self.sandbox_detail = "Bubblewrap is not available on PATH."
+            self.sandbox_action = (
+                "Install bubblewrap; dedicated sandbox launches require it."
+            )
+            return
+
+        try:
+            result = subprocess.run(
+                [
+                    bwrap,
+                    "--unshare-all",
+                    "--ro-bind",
+                    "/",
+                    "/",
+                    "--",
+                    sys.executable,
+                    "-c",
+                    "pass",
+                ],
+                capture_output=True,
+                check=False,
+                shell=False,
+                text=True,
+                timeout=2,
+            )
+        except subprocess.TimeoutExpired:
+            self.sandbox_detail = "The Bubblewrap namespace probe timed out."
+            self.sandbox_action = (
+                "Check whether the system permits unprivileged user namespaces."
+            )
+            return
+        except OSError as error:
+            self.sandbox_detail = f"Bubblewrap could not be executed: {error}"
+            self.sandbox_action = (
+                "Check the Bubblewrap installation and its executable permissions."
+            )
+            return
+
+        self.sandbox_usable = result.returncode == 0
+        if self.sandbox_usable:
+            self.sandbox_detail = (
+                "Bubblewrap successfully created the required namespaces."
+            )
+            self.sandbox_action = ""
+        else:
+            self.sandbox_detail = (
+                result.stderr.strip()
+                or f"Bubblewrap exited with status {result.returncode}."
+            )
+            self.sandbox_action = (
+                "Check whether the system permits unprivileged user namespaces."
+            )
+
+    def check_umu_readiness(self):
+        try:
+            installation = UmuProvider(timeout=2).resolve()
+        except UmuProviderError as error:
+            self.umu_available = False
+            self.umu_version = None
+            self.umu_source = None
+            self.umu_detail = str(error).replace(str(Path.home()), "~")
+            self.umu_action = "Install umu-launcher or configure a usable UMU launcher."
+            return
+
+        self.umu_available = True
+        self.umu_version = installation.version
+        self.umu_source = installation.source
+        self.umu_detail = (
+            f"Found UMU launcher version {installation.version} "
+            f"from {installation.source}."
+        )
+        self.umu_action = ""
 
     def check_x11(self):
         port = DisplayUtils.get_x_display()
@@ -186,6 +279,27 @@ class HealthChecker:
                 "xdpyinfo": self.xdpyinfo,
                 "ImageMagick": self.ImageMagick,
                 "FVS": self.FVS,
+                "bubblewrap": self.bubblewrap,
+                "umu-launcher": self.umu_available,
+            },
+            "Readiness": {
+                "Dedicated sandbox": {
+                    "available": self.bubblewrap and self.sandbox_usable,
+                    "severity": (
+                        "ok" if self.bubblewrap and self.sandbox_usable else "warning"
+                    ),
+                    "detail": self.sandbox_detail,
+                    "action": self.sandbox_action,
+                    "applies_when": "A bottle's Dedicated Sandbox is enabled.",
+                },
+                "UMU": {
+                    "available": self.umu_available,
+                    "severity": "ok" if self.umu_available else "info",
+                    "version": self.umu_version,
+                    "source": self.umu_source,
+                    "detail": self.umu_detail,
+                    "action": self.umu_action,
+                },
             },
         }
 

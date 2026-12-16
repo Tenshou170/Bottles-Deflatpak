@@ -1,3 +1,10 @@
+import subprocess
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from bottles.backend import health as health_module
 from bottles.backend.health import HealthChecker
 
 
@@ -34,6 +41,126 @@ def test_check_tools_detects_7zip_variants(monkeypatch):
 
     HealthChecker.check_tools(checker)
     assert checker.p7zip is True
+
+
+def test_check_tools_imports_patoolib(monkeypatch):
+    original_import = __import__
+
+    def fake_import(name, *args, **kwargs):
+        if name == "patoolib":
+            return object()
+        return original_import(name, *args, **kwargs)
+
+    monkeypatch.setattr("builtins.__import__", fake_import)
+    monkeypatch.setattr("shutil.which", lambda _tool: None)
+    checker = object.__new__(HealthChecker)
+    checker.get_disk_data = lambda: {}
+    checker.get_ram_data = lambda: None
+
+    HealthChecker.check_tools(checker)
+
+    assert checker.patool is True
+
+
+def test_sandbox_readiness_reports_missing_bubblewrap(monkeypatch):
+    monkeypatch.setattr(health_module.shutil, "which", lambda _tool: None)
+    checker = object.__new__(HealthChecker)
+
+    checker.check_sandbox_readiness()
+
+    assert checker.bubblewrap is False
+    assert checker.sandbox_usable is False
+    assert "not available" in checker.sandbox_detail
+    assert "Install bubblewrap" in checker.sandbox_action
+
+
+@pytest.mark.parametrize(
+    ("returncode", "stderr", "expected_available"),
+    [(0, "", True), (1, "Operation not permitted", False)],
+)
+def test_sandbox_readiness_probes_user_namespaces(
+    monkeypatch, returncode, stderr, expected_available
+):
+    calls = []
+
+    def run(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return SimpleNamespace(returncode=returncode, stderr=stderr)
+
+    monkeypatch.setattr(health_module.shutil, "which", lambda _tool: "/usr/bin/bwrap")
+    monkeypatch.setattr(health_module.subprocess, "run", run)
+    checker = object.__new__(HealthChecker)
+
+    checker.check_sandbox_readiness()
+
+    assert checker.bubblewrap is True
+    assert checker.sandbox_usable is expected_available
+    assert calls[0][0][:5] == [
+        "/usr/bin/bwrap",
+        "--unshare-all",
+        "--ro-bind",
+        "/",
+        "/",
+    ]
+    assert calls[0][1]["timeout"] == 2
+    if expected_available:
+        assert checker.sandbox_action == ""
+    else:
+        assert checker.sandbox_detail == stderr
+        assert "user namespaces" in checker.sandbox_action
+
+
+def test_sandbox_readiness_reports_probe_timeout(monkeypatch):
+    monkeypatch.setattr(health_module.shutil, "which", lambda _tool: "/usr/bin/bwrap")
+    monkeypatch.setattr(
+        health_module.subprocess,
+        "run",
+        Mock(side_effect=subprocess.TimeoutExpired("bwrap", 2)),
+    )
+    checker = object.__new__(HealthChecker)
+
+    checker.check_sandbox_readiness()
+
+    assert checker.bubblewrap is True
+    assert checker.sandbox_usable is False
+    assert "timed out" in checker.sandbox_detail
+
+
+def test_umu_readiness_reports_usable_launcher(monkeypatch):
+    monkeypatch.setattr(
+        health_module.UmuProvider,
+        "resolve",
+        lambda _provider: SimpleNamespace(version="1.4.3", source="system"),
+    )
+    checker = object.__new__(HealthChecker)
+
+    checker.check_umu_readiness()
+
+    assert checker.umu_available is True
+    assert checker.umu_version == "1.4.3"
+    assert checker.umu_source == "system"
+    assert checker.umu_action == ""
+
+
+def test_umu_readiness_sanitizes_launcher_error(monkeypatch):
+    def fail(_provider):
+        raise health_module.UmuProviderError(
+            f"No usable launcher at {health_module.Path.home()}/bad-umu"
+        )
+
+    monkeypatch.setattr(
+        health_module.UmuProvider,
+        "resolve",
+        fail,
+    )
+    checker = object.__new__(HealthChecker)
+
+    checker.check_umu_readiness()
+
+    assert checker.umu_available is False
+    assert "~" in checker.umu_detail
+    assert str(health_module.Path.home()) not in checker.umu_detail
+    assert "Install umu-launcher" in checker.umu_action
 
 
 def test_x_display_uses_the_session_display(monkeypatch):
