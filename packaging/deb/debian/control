@@ -3,6 +3,7 @@ Section: utils
 Priority: optional
 Maintainer: Tenshou Zmeyev <tenshou170@gmail.com>
 Build-Depends: debhelper-compat (= 13),
+               dh-python,
                meson,
                ninja-build,
                blueprint-compiler,

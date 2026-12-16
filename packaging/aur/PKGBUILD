@@ -4,15 +4,14 @@
 pkgname=bottles-native-plus
 _pkgname=Bottles-Native-Plus
 pkgver=67.12
-pkgrel=1
+pkgrel=2
 pkgdesc='Easily manage Wine and Proton prefixes (native fork without Flatpak)'
 arch=(any)
 url="https://github.com/Tenshou170/bottles-native-plus"
 license=(GPL-3.0-only)
-provides=(bottles)
-conflicts=(bottles)
-conflicts=(bottles-deflatpak)
-provides=(bottles-deflatpak)
+provides=(bottles bottles-deflatpak)
+conflicts=(bottles bottles-deflatpak)
+replaces=(bottles-deflatpak)
 depends=(
   cabextract
   dconf
