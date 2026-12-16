@@ -61,6 +61,7 @@ jobs:
             libadwaita-1-dev \
             libcairo2-dev \
             libgirepository-2.0-dev \
+            libglib2.0-bin \
             libgtk-4-dev \
             libgtksourceview-5-dev \
             libportal1 \
@@ -77,5 +78,6 @@ jobs:
         run: |
           meson setup build --prefix=/usr
           meson compile -C build
+          glib-compile-schemas build/data
       - name: Run test suite
         run: xvfb-run -a python -m pytest bottles/tests/ -v
