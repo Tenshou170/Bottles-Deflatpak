@@ -105,9 +105,7 @@ class ProgramPathResolver:
 
     @staticmethod
     def _is_windows_absolute(path: str) -> bool:
-        return bool(
-            _DRIVE_START.match(path) or _UNC_START.match(path)
-        )
+        return bool(_DRIVE_START.match(path) or _UNC_START.match(path))
 
     @classmethod
     def _to_unix(cls, config, path: str, sandbox_override=None) -> str:

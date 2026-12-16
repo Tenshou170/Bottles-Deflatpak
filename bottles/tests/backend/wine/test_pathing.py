@@ -42,9 +42,7 @@ def _make_bottle(tmp_path, with_drives=("c", "z")):
     ],
 )
 def test_automatic_mode_preserves_the_given_path_style(path, expected_windows):
-    result = ProgramPathResolver.resolve_path(
-        BottleConfig(), path, PathMode.AUTO
-    )
+    result = ProgramPathResolver.resolve_path(BottleConfig(), path, PathMode.AUTO)
 
     assert WinePath.is_windows(result.path) is expected_windows
     assert result.path == path.strip("'")
@@ -58,9 +56,7 @@ def test_force_unix_converts_a_windows_path(tmp_path):
         config, r"C:\Program Files\Game.exe", PathMode.UNIX
     )
 
-    assert result.path == str(
-        bottle / "dosdevices/c:/Program Files/Game.exe"
-    )
+    assert result.path == str(bottle / "dosdevices/c:/Program Files/Game.exe")
     assert result.is_windows is False
     assert result.converted is True
 
@@ -69,9 +65,7 @@ def test_force_windows_converts_a_unix_path_in_the_bottle(tmp_path):
     bottle, config = _make_bottle(tmp_path)
     executable = bottle / "drive_c/Program Files/Game.exe"
 
-    result = ProgramPathResolver.resolve_path(
-        config, str(executable), PathMode.WINDOWS
-    )
+    result = ProgramPathResolver.resolve_path(config, str(executable), PathMode.WINDOWS)
 
     assert result.path == r"C:\Program Files\Game.exe"
     assert result.is_windows is True
@@ -82,9 +76,7 @@ def test_force_windows_uses_an_external_drive_mapping(tmp_path):
     _bottle, config = _make_bottle(tmp_path)
     external = tmp_path / "external" / "Game.exe"
 
-    result = ProgramPathResolver.resolve_path(
-        config, str(external), PathMode.WINDOWS
-    )
+    result = ProgramPathResolver.resolve_path(config, str(external), PathMode.WINDOWS)
 
     expected = r"Z:" + str(external).replace("/", "\\")
     assert result.path == expected
@@ -96,9 +88,7 @@ def test_force_unix_without_a_drive_mapping_fails(tmp_path):
     _bottle, config = _make_bottle(tmp_path, with_drives=())
 
     with pytest.raises(PathResolutionError):
-        ProgramPathResolver.resolve_path(
-            config, r"C:\Games\Game.exe", PathMode.UNIX
-        )
+        ProgramPathResolver.resolve_path(config, r"C:\Games\Game.exe", PathMode.UNIX)
 
 
 def test_path_override_wins_over_the_stored_path(tmp_path):
