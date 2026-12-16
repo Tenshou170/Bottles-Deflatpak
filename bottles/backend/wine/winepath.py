@@ -13,6 +13,7 @@ logging = Logger()
 # quote added by shlex.quote(). A colon anywhere else is not enough: Unix paths
 # going through a drive symlink (e.g. ".../dosdevices/a:/Game.exe") contain one.
 _DRIVE_PREFIX = re.compile(r"""^['"]?[A-Za-z]:""")
+_UNC_PREFIX = re.compile(r"""^['"]?\\\\""")
 
 
 class WinePath(WineProgram):
@@ -22,7 +23,11 @@ class WinePath(WineProgram):
     @staticmethod
     @lru_cache
     def is_windows(path: str):
-        return "\\" in path or _DRIVE_PREFIX.match(path) is not None
+        return (
+            "\\" in path
+            or _DRIVE_PREFIX.match(path) is not None
+            or _UNC_PREFIX.match(path) is not None
+        )
 
     @staticmethod
     @lru_cache
@@ -57,7 +62,7 @@ class WinePath(WineProgram):
             action_name="--unix",
             sandbox_override=sandbox_override,
         )
-        return self.__clean_path(res.data)
+        return self.__clean_path(res.data or "")
 
     @lru_cache
     def to_windows(
@@ -71,21 +76,34 @@ class WinePath(WineProgram):
         if native:
             if self.is_windows(path):
                 return self.__clean_path(path)
-            bottle_path = os.path.realpath(
-                ManagerUtils.get_wine_prefix_path(self.config)
+            prefix_path = str(ManagerUtils.get_wine_prefix_path(self.config))
+            bottle_path = os.path.realpath(prefix_path)
+            real_path = os.path.realpath(path)
+
+            # Prefer an explicit dosdevices mapping. It handles Proton and
+            # Wine layouts, drive_c and extra drives, and external Z: paths.
+            mapping = self.__native_drive_mapping(bottle_path, real_path)
+            if mapping is not None:
+                drive, remainder = mapping
+                remainder = remainder.replace("/", "\\")
+                if remainder and not remainder.startswith("\\"):
+                    remainder = "\\" + remainder
+                return self.__clean_path(f"{drive}:{remainder}")
+
+            # Fall back to the standard drive_<letter> folders.
+            lowered = real_path.lower()
+            match = re.search(
+                rf"^{re.escape(bottle_path.lower())}/drive_([a-z])/?",
+                lowered,
             )
-            path = os.path.realpath(path)
-            if "/drive_" in path:
-                drive = re.search(r"drive_([a-z])/", path.lower()).group(1)
-                path = path.replace(
-                    f"{bottle_path}/drive_{drive.lower()}", f"{drive.upper()}:"
-                )
-            elif "/dosdevices" in path:
-                drive = re.search(r"dosdevices/([a-z]):", path.lower()).group(1)
-                path = path.replace(
-                    f"{bottle_path}/dosdevices/{drive.lower()}", f"{drive.upper()}:"
-                )
-            path = path.replace("/", "\\")
+            if match:
+                drive = match.group(1)
+                remainder = real_path[match.end() :].replace("/", "\\")
+                if remainder:
+                    remainder = "\\" + remainder
+                return self.__clean_path(f"{drive.upper()}:{remainder}")
+
+            path = real_path.replace("/", "\\")
             return self.__clean_path(path)
 
         args = f"--windows {shlex.quote(path)}"
@@ -95,16 +113,43 @@ class WinePath(WineProgram):
             action_name="--windows",
             sandbox_override=sandbox_override,
         )
-        return self.__clean_path(res.data)
+        return self.__clean_path(res.data or "")
+
+    @staticmethod
+    def __native_drive_mapping(
+        prefix_path: str, real_path: str
+    ) -> tuple[str, str] | None:
+        drives_dir = os.path.join(prefix_path, "dosdevices")
+        try:
+            entries = os.listdir(drives_dir)
+        except OSError:
+            return None
+        best = None
+        for entry in entries:
+            if len(entry) != 2 or entry[1] != ":" or not entry[0].isalpha():
+                continue
+            target = os.path.realpath(os.path.join(drives_dir, entry))
+            if real_path == target:
+                remainder = ""
+            elif real_path.startswith(target.rstrip("/") + "/"):
+                remainder = real_path[len(target.rstrip("/")) :]
+            else:
+                continue
+            candidate = (len(target), entry[0].upper(), remainder)
+            if best is None or candidate[0] > best[0]:
+                best = candidate
+        if best is None:
+            return None
+        return best[1], best[2]
 
     @lru_cache
     def to_long(self, path: str):
         args = f"--long {shlex.quote(path)}"
         res = self.launch(args=args, communicate=True, action_name="--long")
-        return self.__clean_path(res.data)
+        return self.__clean_path(res.data or "")
 
     @lru_cache
     def to_short(self, path: str):
         args = f"--short {shlex.quote(path)}"
         res = self.launch(args=args, communicate=True, action_name="--short")
-        return self.__clean_path(res.data)
+        return self.__clean_path(res.data or "")
