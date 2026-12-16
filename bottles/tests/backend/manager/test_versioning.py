@@ -31,8 +31,18 @@ def snapshot_config():
     )
 
 
+@pytest.fixture
+def fvs2_available(monkeypatch):
+    which = versioning_module.shutil.which
+    monkeypatch.setattr(
+        versioning_module.shutil,
+        "which",
+        lambda command: "/usr/bin/fvs2" if command == "fvs2" else which(command),
+    )
+
+
 def test_create_state_cancellation_does_not_refresh_repository(
-    tmp_path, monkeypatch, snapshot_config
+    tmp_path, monkeypatch, snapshot_config, fvs2_available
 ):
     bottle = tmp_path / "bottle"
     drive_c = bottle / "drive_c"
@@ -86,7 +96,9 @@ def test_create_state_cancellation_does_not_refresh_repository(
     assert TaskManager._TASKS == {}
 
 
-def test_create_state_removes_task_after_error(tmp_path, monkeypatch, snapshot_config):
+def test_create_state_removes_task_after_error(
+    tmp_path, monkeypatch, snapshot_config, fvs2_available
+):
     bottle = tmp_path / "bottle"
     (bottle / "drive_c").mkdir(parents=True)
 
@@ -116,7 +128,7 @@ def test_create_state_removes_task_after_error(tmp_path, monkeypatch, snapshot_c
 
 
 def test_create_state_can_cancel_initial_size_scan(
-    tmp_path, monkeypatch, snapshot_config
+    tmp_path, monkeypatch, snapshot_config, fvs2_available
 ):
     bottle = tmp_path / "bottle"
     (bottle / "drive_c").mkdir(parents=True)
@@ -147,7 +159,7 @@ def test_create_state_can_cancel_initial_size_scan(
 
 
 def test_create_state_does_not_initialize_after_cancellation(
-    tmp_path, monkeypatch, snapshot_config
+    tmp_path, monkeypatch, snapshot_config, fvs2_available
 ):
     bottle = tmp_path / "bottle"
     (bottle / "drive_c").mkdir(parents=True)
@@ -178,7 +190,9 @@ def test_create_state_does_not_initialize_after_cancellation(
     assert TaskManager._TASKS == {}
 
 
-def test_create_state_keeps_success_result(tmp_path, monkeypatch, snapshot_config):
+def test_create_state_keeps_success_result(
+    tmp_path, monkeypatch, snapshot_config, fvs2_available
+):
     bottle = tmp_path / "bottle"
     (bottle / "drive_c").mkdir(parents=True)
     refreshed = []
