@@ -1447,6 +1447,19 @@ raise SystemExit(status if status >= 0 else 128 - status)
         share_paths_rw = [bottle_path]
         share_paths_rw.extend(self.config.Sandbox.share_paths_rw)
 
+        # The Soda identity bridge runs on the host and owns the keyring
+        # session. Expose its socket directory so a sandboxed game can finish
+        # a browser login without moving the bridge inside the sandbox.
+        identity_socket = (
+            self.env.get("SODA_IDENTITY_BRIDGE_SOCKET")
+            if isinstance(self.env, dict)
+            else None
+        )
+        if identity_socket:
+            identity_dir = os.path.dirname(identity_socket)
+            if identity_dir and identity_dir not in share_paths_rw:
+                share_paths_rw.append(identity_dir)
+
         # Resolve the working directory to a real path in case it is a symlink.
         # If it is not a usable directory, fall back to the bottle path which is
         # always present and already exposed read-write above.
@@ -1458,7 +1471,6 @@ raise SystemExit(status if status >= 0 else 128 - status)
             )
             chdir = bottle_path
 
-        share_paths_rw = [bottle_path]
         for value in (
             getattr(self, "arguments", ""),
             getattr(self, "command", ""),

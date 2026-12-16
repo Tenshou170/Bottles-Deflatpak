@@ -28,6 +28,11 @@ from bottles.backend.wine.adaptive import (
 from bottles.backend.wine.cmd import CMD
 from bottles.backend.wine.explorer import Explorer
 from bottles.backend.wine.msiexec import MsiExec
+from bottles.backend.wine.pathing import (
+    PathMode,
+    PathResolutionError,
+    ProgramPathResolver,
+)
 from bottles.backend.wine.start import Start
 from bottles.backend.wine.winebridge import WineBridge
 from bottles.backend.wine.winecommand import WineCommand
@@ -97,6 +102,7 @@ class WineExecutor:
         program_hide_console: bool = False,
         sandbox_override: Optional[str] = None,
         success_codes: Optional[Collection[int]] = None,
+        path_mode=PathMode.AUTO,
     ):
         logging.info("Launching an executable…")
         self.config = config
@@ -107,6 +113,13 @@ class WineExecutor:
         self.success_codes = success_codes
         # Per-launch dedicated sandbox override (None / "off"); see WineCommand.
         self.sandbox_override = sandbox_override
+        resolution = ProgramPathResolver.resolve_path(
+            config,
+            exec_path,
+            path_mode=path_mode,
+            sandbox_override=sandbox_override,
+        )
+        exec_path = resolution.path
         self.__validate_path(exec_path)
 
         if monitoring is None:
@@ -242,7 +255,18 @@ class WineExecutor:
         if program is None:
             logging.warning("The program entry is not well formatted.")
 
-        placeholders = cls._build_placeholder_map(config, program or {})
+        try:
+            resolved_path = ProgramPathResolver.resolve(
+                config, program or {}, sandbox_override=sandbox_override
+            )
+        except PathResolutionError as error:
+            logging.error(str(error))
+            return Result(status=False, message=str(error))
+
+        placeholder_program = dict(program or {})
+        if resolved_path.path:
+            placeholder_program["path"] = resolved_path.path
+        placeholders = cls._build_placeholder_map(config, placeholder_program)
 
         def _resolve(field: str):
             return cls._replace_placeholders((program or {}).get(field), placeholders)
@@ -287,7 +311,7 @@ class WineExecutor:
 
         executor = cls(
             config=config,
-            exec_path=program.get("path"),
+            exec_path=resolved_path.path,
             args=arguments,
             environment=environment,
             pre_script=cls._replace_placeholders(
@@ -340,7 +364,10 @@ class WineExecutor:
                 # ignore unresolved placeholders that reference known tokens
                 program_dir = ""
         if not program_dir and isinstance(program_path, str) and program_path:
-            program_dir = os.path.dirname(program_path)
+            if WinePath.is_windows(program_path):
+                program_dir = ManagerUtils.get_exe_parent_dir(config, program_path)
+            else:
+                program_dir = os.path.dirname(program_path)
 
         bottle_path = ""
         if config:
@@ -378,9 +405,17 @@ class WineExecutor:
         if cwd in [None, ""]:
             path = self._raw_exec_path
             if winepath.is_windows(path):
-                windows_parent = "\\".join(path.split("\\")[:-1])
+                windows_parent = "\\".join(path.replace("/", "\\").split("\\")[:-1])
                 return winepath.to_unix(windows_parent, native=True)
             return os.path.dirname(path)
+        if winepath.is_windows(cwd):
+            try:
+                return ProgramPathResolver.folder_to_host(
+                    self.config, cwd, self.sandbox_override
+                )
+            except PathResolutionError as error:
+                logging.warning(str(error))
+                return cwd
         return cwd  # will be set by WineCommand if None
 
     @staticmethod
@@ -389,7 +424,7 @@ class WineExecutor:
             logging.error("No executable file path provided.")
             return False
 
-        if ":\\" in exec_path:
+        if WinePath.is_windows(exec_path):
             logging.warning("Windows path detected. Avoiding validation.")
             return True
 

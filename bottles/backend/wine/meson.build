@@ -13,6 +13,7 @@ bottles_sources = [
   'wineserver.py',
   'wineboot.py',
   'winepath.py',
+  'pathing.py',
   'cmd.py',
   'taskmgr.py',
   'control.py',
