@@ -20,7 +20,6 @@ from gettext import gettext as _
 from gi.repository import Adw, GLib, Gtk
 
 from bottles.backend.models.result import Result
-from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.utils.threading import RunAsync
 from bottles.frontend.utils.common import open_doc_url
 from bottles.frontend.utils.gtk import GtkUtils
@@ -101,14 +100,6 @@ class VersioningView(Gtk.Box):
         self.spinner.set_spinning(busy)
         self.box_spinner.set_visible(busy)
 
-    def _refresh_details_badge(self):
-        try:
-            bottle_view = self.details.view_bottle
-            bottle_path = ManagerUtils.get_bottle_path(self.config)
-            bottle_view._BottleView__update_fvs2_badge(bottle_path)
-        except Exception:
-            pass
-
     def on_branch_changed(self, widget, pspec):
         item = self.combo_branch.get_selected_item()
         if not item:
@@ -121,7 +112,6 @@ class VersioningView(Gtk.Box):
         def cb(result, error):
             self._set_busy(False)
             self.update()
-            self._refresh_details_badge()
 
         RunAsync(
             task_func=self.versioning_manager.checkout_branch,
@@ -149,7 +139,6 @@ class VersioningView(Gtk.Box):
         def cb(result, error):
             self._set_busy(False)
             self.update()
-            self._refresh_details_badge()
 
         RunAsync(
             task_func=self.versioning_manager.create_branch,
@@ -273,8 +262,6 @@ class VersioningView(Gtk.Box):
         else:
             _do_update(states, active, [], "", False, 0)
 
-        self._refresh_details_badge()
-
     def show_add_state_dialog(self, widget):
         dialog = VersioningCommitDialog(parent=self.window, callback=self.add_state)
         dialog.present(self.window)
@@ -290,7 +277,6 @@ class VersioningView(Gtk.Box):
             if result and result.message == "cancelled":
                 self.window.show_toast(_("Snapshot creation cancelled"))
                 self.update()
-                self._refresh_details_badge()
                 return
             if result and not result.status and result.message:
                 dialog = Adw.MessageDialog.new(
@@ -301,7 +287,6 @@ class VersioningView(Gtk.Box):
                 dialog.add_response("ok", _("OK"))
                 dialog.present()
             self.update()
-            self._refresh_details_badge()
 
         RunAsync(
             task_func=self.versioning_manager.create_state,

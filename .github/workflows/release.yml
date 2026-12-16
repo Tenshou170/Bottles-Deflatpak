@@ -79,9 +79,9 @@ jobs:
     name: "Build Arch Package (.pkg.tar.zst)"
     needs: [validate]
     runs-on: ubuntu-latest
-    # CachyOS ships its own repository (patool, vkbasalt-cli, yay) plus
-    # cachyos-rate-mirrors, and enables core/extra/multilib, so every dependency
-    # except fvs2 comes from the image's own repos. No third-party repo is added.
+    # CachyOS ships its own repository (patool, vkbasalt-cli) plus
+    # cachyos-rate-mirrors, and enables core/extra/multilib. No third-party repo
+    # is added.
     container: cachyos/cachyos:latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -142,20 +142,12 @@ jobs:
             gtk4 \
             libadwaita \
             python-gobject \
-            sudo \
-            yay
+            sudo
 
           # Add builder user as makepkg cannot run as root
           useradd -m builder
           echo "builder ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/builder
           chown -R builder:builder .
-
-          # fvs2 is the only dependency without a native package (it is AUR-only),
-          # so build it with the image's own yay instead of adding a third-party
-          # repository. Afterwards makepkg -s finds every dependency satisfied.
-          su builder -c "yay -S --needed --noconfirm \
-            --answerclean None --answerdiff None --answeredit None \
-            --answerupgrade None --removemake fvs2"
 
       - name: Build ZST Package
         run: |
@@ -171,8 +163,7 @@ jobs:
           sed -i "s#sha256sums=.*#sha256sums=('SKIP')#" PKGBUILD
 
           chown builder:builder ./*
-          # Dependencies come from the ranked native repos and the AUR-built
-          # fvs2, so -s has nothing left to resolve.
+          # Dependencies come from the ranked native repositories.
           su builder -c "makepkg -fsc --noconfirm"
 
       - name: Upload ZST

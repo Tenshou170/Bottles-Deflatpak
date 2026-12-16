@@ -1,58 +1,39 @@
-# repo.py
-#
-# Copyright 2025 mirkobrombin <brombin94@gmail.com>
-#
-# This program is free software: you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, in version 3 of the License.
-#
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
-#
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see <http://www.gnu.org/licenses/>.
-#
-
+import fnmatch
+import json
 import logging
 import os
-import time
-import subprocess
-import json
+import shutil
+import stat
 import tempfile
+import time
+import zlib
 from concurrent.futures import CancelledError
 from contextlib import contextmanager
-from datetime import datetime
 from fcntl import LOCK_EX, LOCK_NB, LOCK_UN, flock
 from threading import Lock
-from typing import Optional
+from typing import ClassVar
 
-from bottles.backend.logger import Logger
+from bottles.fvs.blake3 import hexdigest
 from bottles.fvs.exceptions import (
     FVSNothingToCommit,
     FVSNothingToRestore,
     FVSStateNotFound,
 )
+from bottles.fvs.legacy import import_fvs2
 
 logger = logging.getLogger(__name__)
 
-FVS2_CMD = "fvs2"
-
-logging = Logger()
-
-# fvs2 stores each block as a separate file in a flat .fvs2/blocks/ directory.
-# With the upstream 4KiB default a large prefix (e.g. a game bottle) ends up
-# split into millions of tiny files, which fills the inode table and makes
-# external sync tools crawl. A bigger block size keeps the file count sane.
-# The value is persisted per repo at init time, so existing repos keep their
-# own block size and are left untouched.
-DEFAULT_BLOCK_SIZE = 1048576  # 1 MiB
+DEFAULT_BLOCK_SIZE = 1024 * 1024
+NATIVE_DIR = ".bottles-snapshots"
+LEGACY_DIR = ".fvs2"
+_NATIVE_BLOCK_MAGIC = b"BTSZ"
+_INTERNAL_PATHS = {NATIVE_DIR, LEGACY_DIR, ".fvs", "states"}
+_MAX_BLOCK_SIZE = 64 * 1024 * 1024
 
 
 class FVSRepo:
-    _REPO_LOCKS = {}
-    _REPO_LOCKS_LOCK = Lock()
+    _REPO_LOCKS: ClassVar[dict] = {}
+    _REPO_LOCKS_LOCK: ClassVar[Lock] = Lock()
 
     def __init__(
         self,
@@ -61,11 +42,15 @@ class FVSRepo:
         no_init: bool = False,
         block_size: int = DEFAULT_BLOCK_SIZE,
     ):
-        self._repo_path = repo_path
+        self._repo_path = os.path.realpath(repo_path)
+        if not os.path.isdir(self._repo_path):
+            raise FileNotFoundError(self._repo_path)
+        if block_size <= 0 or block_size > _MAX_BLOCK_SIZE:
+            raise ValueError(f"Invalid snapshot block size: {block_size}")
+        self._meta_path = os.path.join(self._repo_path, NATIVE_DIR)
         self._use_compression = use_compression
         self._block_size = block_size
-        self._fvs2 = self._get_fvs2_bin()
-        self._lock = self._get_repo_lock(repo_path)
+        self._lock = self._get_repo_lock(self._repo_path)
 
         self.__states = {}
         self.__active_state_id = None
@@ -77,29 +62,29 @@ class FVSRepo:
 
         if not no_init:
             self._init_repo()
-
         self._refresh()
-
-    def _get_fvs2_bin(self):
-        return "fvs2"
 
     @contextmanager
     def _commit_lock(self, cancel_event=None):
-        lock_path = os.path.join(self._repo_path, ".fvs2", ".bottles.lock")
-        lock_file = open(lock_path, "a+")
-        try:
-            while True:
-                try:
-                    flock(lock_file, LOCK_EX | LOCK_NB)
-                    break
-                except BlockingIOError:
-                    if cancel_event and cancel_event.is_set():
-                        raise CancelledError
-                    time.sleep(0.1)
-            yield
-        finally:
-            flock(lock_file, LOCK_UN)
-            lock_file.close()
+        lock_path = os.path.join(self._meta_path, "lock")
+        descriptor = os.open(
+            lock_path,
+            os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0),
+            0o600,
+        )
+        with os.fdopen(descriptor, "a+") as lock_file:
+            try:
+                while True:
+                    try:
+                        flock(lock_file, LOCK_EX | LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        if cancel_event and cancel_event.is_set():
+                            raise CancelledError
+                        time.sleep(0.1)
+                yield
+            finally:
+                flock(lock_file, LOCK_UN)
 
     @classmethod
     def _get_repo_lock(cls, repo_path):
@@ -107,370 +92,833 @@ class FVSRepo:
         with cls._REPO_LOCKS_LOCK:
             return cls._REPO_LOCKS.setdefault(repo_path, Lock())
 
-    def _commit_metadata_paths(self):
-        meta_path = os.path.join(self._repo_path, ".fvs2")
-        head_path = os.path.join(meta_path, "HEAD.json")
-        index_path = os.path.join(meta_path, "index.json")
-        paths = [head_path]
-
-        try:
-            with open(head_path, "rb") as head_file:
-                head = json.load(head_file)
-        except FileNotFoundError:
-            head = {"type": "branch", "name": "main"}
-
-        if head.get("type") == "branch":
-            branch = head.get("name") or "main"
-            if (
-                not isinstance(branch, str)
-                or ".." in branch
-                or os.path.basename(branch) != branch
-            ):
-                raise RuntimeError("Invalid FVS branch metadata")
-            paths.append(os.path.join(meta_path, "refs", "heads", branch))
-
-        paths.append(index_path)
-        return paths
-
-    def _snapshot_commit_metadata(self):
-        snapshot = {}
-        for path in self._commit_metadata_paths():
-            try:
-                with open(path, "rb") as metadata_file:
-                    snapshot[path] = (
-                        metadata_file.read(),
-                        os.fstat(metadata_file.fileno()).st_mode & 0o777,
-                    )
-            except FileNotFoundError:
-                snapshot[path] = None
-        return snapshot
-
-    def _snapshot_repository_files(self):
-        meta_path = os.path.join(self._repo_path, ".fvs2")
-        files = set()
-        for directory, _subdirectories, filenames in os.walk(meta_path):
-            for filename in filenames:
-                path = os.path.join(directory, filename)
-                files.add(os.path.relpath(path, meta_path))
-        return files
-
     @staticmethod
     def _sync_directory(path):
-        directory = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
         try:
-            os.fsync(directory)
+            os.fsync(descriptor)
         finally:
-            os.close(directory)
+            os.close(descriptor)
 
-    def _restore_commit_metadata(self, snapshot):
-        for path, original in snapshot.items():
-            directory = os.path.dirname(path)
-            if original is None:
-                try:
-                    os.remove(path)
-                    self._sync_directory(directory)
-                except FileNotFoundError:
-                    pass
-                continue
-
-            data, mode = original
-            file_descriptor, temp_path = tempfile.mkstemp(
-                prefix=".bottles-cancel-",
-                dir=directory,
-            )
-            try:
-                with os.fdopen(file_descriptor, "wb") as metadata_file:
-                    metadata_file.write(data)
-                    metadata_file.flush()
-                    os.fchmod(metadata_file.fileno(), mode)
-                    os.fsync(metadata_file.fileno())
-                os.replace(temp_path, path)
-                self._sync_directory(directory)
-            finally:
-                try:
-                    os.remove(temp_path)
-                except FileNotFoundError:
-                    pass
-
-    def _discard_cancelled_commit(self, metadata_snapshot, repository_files):
-        self._restore_commit_metadata(metadata_snapshot)
-        meta_path = os.path.join(self._repo_path, ".fvs2")
-        for directory, _subdirectories, filenames in os.walk(meta_path):
-            for filename in filenames:
-                path = os.path.join(directory, filename)
-                relative_path = os.path.relpath(path, meta_path)
-                if relative_path not in repository_files:
-                    os.remove(path)
-
-    def _run_cmd(self, *args, check=True):
-        cmd = [self._fvs2] + list(args)
-        return subprocess.run(
-            cmd,
-            cwd=self._repo_path,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            check=check,
+    @classmethod
+    def _write_atomic(cls, path, data, mode=0o644):
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True)
+        descriptor, temporary = tempfile.mkstemp(
+            prefix=".bottles-write-", dir=directory
         )
+        try:
+            with os.fdopen(descriptor, "wb") as target:
+                target.write(data)
+                target.flush()
+                os.fchmod(target.fileno(), mode)
+                os.fsync(target.fileno())
+            os.replace(temporary, path)
+            cls._sync_directory(directory)
+        finally:
+            try:
+                os.remove(temporary)
+            except FileNotFoundError:
+                pass
+
+    @staticmethod
+    def _write_block_atomic(path, data):
+        directory = os.path.dirname(path)
+        os.makedirs(directory, exist_ok=True)
+        descriptor, temporary = tempfile.mkstemp(
+            prefix=".bottles-block-", dir=directory
+        )
+        try:
+            with os.fdopen(descriptor, "wb") as target:
+                target.write(data)
+                target.flush()
+                os.fsync(target.fileno())
+            os.replace(temporary, path)
+        finally:
+            try:
+                os.remove(temporary)
+            except FileNotFoundError:
+                pass
+
+    @classmethod
+    def _write_json(cls, path, value):
+        data = json.dumps(
+            value,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        cls._write_atomic(path, data + b"\n")
+
+    @staticmethod
+    def _read_json(path):
+        with open(path, "rb") as source:
+            return json.load(source)
 
     def _init_repo(self):
-        if not os.path.exists(os.path.join(self._repo_path, ".fvs2")):
-            # Prevent auto-init if legacy systems are found
-            if os.path.exists(os.path.join(self._repo_path, ".fvs")) or os.path.exists(
-                os.path.join(self._repo_path, "states", "states.yml")
-            ):
-                logger.info("Legacy versioning detected, skipping FVS2 auto-init")
-                return
+        if os.path.lexists(self._meta_path):
+            self._validate_native_store()
+            return
 
-            with self._lock:
-                res = self._run_cmd(
-                    "init", "--block-size", str(self._block_size), check=False
+        legacy_path = os.path.join(self._repo_path, LEGACY_DIR)
+        if os.path.exists(legacy_path):
+            self._import_fvs2()
+            return
+
+        if os.path.exists(os.path.join(self._repo_path, ".fvs")) or os.path.exists(
+            os.path.join(self._repo_path, "states", "states.yml")
+        ):
+            logger.info(
+                "Legacy versioning detected, skipping native snapshot initialization"
+            )
+            return
+
+        self._initialize_native_store()
+
+    def _initialize_native_store(self):
+        temporary = tempfile.mkdtemp(
+            prefix=".bottles-snapshots-init-",
+            dir=self._repo_path,
+        )
+        try:
+            blocks = os.path.join(temporary, "blocks")
+            commits = os.path.join(temporary, "commits")
+            refs = os.path.join(temporary, "refs")
+            refs_heads = os.path.join(refs, "heads")
+            for directory in (blocks, commits, refs_heads):
+                os.makedirs(directory)
+            self._write_json(
+                os.path.join(temporary, "config.json"),
+                {
+                    "format": 1,
+                    "block_size": self._block_size,
+                    "compression": self._use_compression,
+                },
+            )
+            self._write_atomic(os.path.join(refs_heads, "main"), b"\n")
+            self._write_json(
+                os.path.join(temporary, "HEAD.json"),
+                {"type": "branch", "name": "main"},
+            )
+            self._write_atomic(os.path.join(temporary, "lock"), b"")
+            for directory in (blocks, commits, refs_heads, refs, temporary):
+                self._sync_directory(directory)
+            try:
+                os.rename(temporary, self._meta_path)
+            except OSError:
+                if not os.path.isdir(self._meta_path):
+                    raise
+                self._validate_native_store()
+            else:
+                self._sync_directory(self._repo_path)
+        finally:
+            if os.path.isdir(temporary):
+                shutil.rmtree(temporary)
+
+    def _import_fvs2(self):
+        temporary = tempfile.mkdtemp(
+            prefix=".bottles-snapshots-import-",
+            dir=self._repo_path,
+        )
+        try:
+            blocks = os.path.join(temporary, "blocks")
+            commits_path = os.path.join(temporary, "commits")
+            refs_path = os.path.join(temporary, "refs", "heads")
+            os.makedirs(blocks)
+            os.makedirs(commits_path)
+            os.makedirs(refs_path)
+
+            def store_block(data):
+                block_id = hexdigest(data)
+                destination = os.path.join(blocks, block_id)
+                if os.path.exists(destination):
+                    return block_id
+                encoded = data
+                if self._use_compression:
+                    compressed = zlib.compress(data, level=6)
+                    if len(compressed) < len(data) or data.startswith(
+                        _NATIVE_BLOCK_MAGIC
+                    ):
+                        encoded = _NATIVE_BLOCK_MAGIC + compressed
+                self._write_block_atomic(destination, encoded)
+                return block_id
+
+            imported = import_fvs2(
+                self._repo_path,
+                store_block,
+                lambda block_id: os.path.exists(os.path.join(blocks, block_id)),
+            )
+            self._sync_directory(blocks)
+            for commit in imported["commits"]:
+                self._write_json(
+                    os.path.join(commits_path, f"{commit['id']}.json"),
+                    commit,
                 )
-                if res.returncode != 0 and "already initialized" not in res.stderr:
-                    raise RuntimeError(f"Failed to initialize FVS: {res.stderr}")
+            for branch, state_id in imported["branches"].items():
+                self._validate_branch_name(branch)
+                self._write_atomic(
+                    os.path.join(refs_path, branch),
+                    f"{state_id}\n".encode(),
+                )
+            self._write_json(
+                os.path.join(temporary, "HEAD.json"),
+                imported["head"],
+            )
+            self._write_json(
+                os.path.join(temporary, "config.json"),
+                {
+                    "format": 1,
+                    "block_size": self._block_size,
+                    "compression": self._use_compression,
+                    "imported_from": LEGACY_DIR,
+                },
+            )
+            self._write_atomic(os.path.join(temporary, "lock"), b"")
+            self._sync_directory(os.path.join(temporary, "refs"))
+            self._sync_directory(temporary)
+            try:
+                os.rename(temporary, self._meta_path)
+            except OSError:
+                if not os.path.isdir(self._meta_path):
+                    raise
+                self._read_json(os.path.join(self._meta_path, "config.json"))
+            else:
+                self._sync_directory(self._repo_path)
+        except Exception:
+            shutil.rmtree(temporary, ignore_errors=True)
+            raise
+        if os.path.isdir(temporary):
+            shutil.rmtree(temporary)
+
+    @staticmethod
+    def _validate_path(path):
+        if not isinstance(path, str) or not path or "\0" in path:
+            raise ValueError(f"Invalid snapshot path: {path!r}")
+        normalized = path.replace("\\", "/")
+        parts = normalized.split("/")
+        if (
+            normalized.startswith("/")
+            or any(part in ("", ".", "..") for part in parts)
+            or parts[0] in _INTERNAL_PATHS
+        ):
+            raise ValueError(f"Unsafe snapshot path: {path!r}")
+        return normalized
+
+    @staticmethod
+    def _validate_branch_name(branch_name):
+        if (
+            not isinstance(branch_name, str)
+            or not branch_name
+            or branch_name in (".", "..")
+            or ".." in branch_name
+            or "/" in branch_name
+            or "\\" in branch_name
+            or any(ord(char) < 32 for char in branch_name)
+        ):
+            raise ValueError("Invalid branch name")
+
+    def _validate_native_store(self):
+        if os.path.islink(self._meta_path) or not os.path.isdir(self._meta_path):
+            raise ValueError("Native snapshot metadata must be a real directory")
+        for relative in ("blocks", "commits", "refs", os.path.join("refs", "heads")):
+            path = os.path.join(self._meta_path, relative)
+            if os.path.islink(path) or not os.path.isdir(path):
+                raise ValueError(f"Invalid native snapshot directory: {relative}")
+        config = self._read_json(os.path.join(self._meta_path, "config.json"))
+        if not isinstance(config, dict) or config.get("format") != 1:
+            raise RuntimeError("Unsupported native snapshot repository format")
+
+    @staticmethod
+    def _is_state_id(state_id):
+        return (
+            isinstance(state_id, str)
+            and len(state_id) == 64
+            and all(char in "0123456789abcdef" for char in state_id)
+        )
+
+    def _is_ignored(self, path, patterns):
+        parts = path.split("/")
+        return any(
+            part in _INTERNAL_PATHS
+            or part.startswith(
+                (".bottles-snapshots-import-", ".bottles-snapshots-init-")
+            )
+            for part in parts
+        ) or any(
+            fnmatch.fnmatchcase(path, pattern)
+            for pattern in patterns or ()
+            if isinstance(pattern, str)
+        )
+
+    def _put_block(self, data):
+        block_id = hexdigest(data)
+        destination = os.path.join(self._meta_path, "blocks", block_id)
+        if os.path.exists(destination):
+            self._read_block(block_id)
+            return block_id
+        encoded = data
+        if self._use_compression:
+            compressed = zlib.compress(data, level=6)
+            if len(compressed) < len(data) or data.startswith(_NATIVE_BLOCK_MAGIC):
+                encoded = _NATIVE_BLOCK_MAGIC + compressed
+        self._write_block_atomic(destination, encoded)
+        return block_id
+
+    def _read_block(self, block_id):
+        if (
+            not isinstance(block_id, str)
+            or len(block_id) != 64
+            or any(char not in "0123456789abcdef" for char in block_id)
+        ):
+            raise ValueError(f"Invalid snapshot block id: {block_id!r}")
+        path = os.path.join(self._meta_path, "blocks", block_id)
+        if os.path.getsize(path) > _MAX_BLOCK_SIZE:
+            raise ValueError(
+                f"Snapshot block exceeds the supported size limit: {block_id}"
+            )
+        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        with os.fdopen(descriptor, "rb") as source:
+            stored = source.read(_MAX_BLOCK_SIZE + 1)
+        if len(stored) > _MAX_BLOCK_SIZE:
+            raise ValueError(
+                f"Snapshot block exceeds the supported size limit: {block_id}"
+            )
+        if hexdigest(stored) == block_id:
+            return stored
+        if stored.startswith(_NATIVE_BLOCK_MAGIC):
+            try:
+                decoder = zlib.decompressobj()
+                data = decoder.decompress(
+                    stored[len(_NATIVE_BLOCK_MAGIC) :],
+                    _MAX_BLOCK_SIZE + 1,
+                )
+            except zlib.error as error:
+                raise ValueError(f"Corrupt snapshot block: {block_id}") from error
+            if (
+                len(data) > _MAX_BLOCK_SIZE
+                or decoder.unconsumed_tail
+                or decoder.unused_data
+                or not decoder.eof
+            ):
+                raise ValueError(f"Invalid compressed snapshot block: {block_id}")
+        else:
+            data = stored
+        if hexdigest(data) != block_id:
+            raise ValueError(f"Snapshot block failed BLAKE3 verification: {block_id}")
+        return data
+
+    def _scan_files(
+        self,
+        ignore=None,
+        task_id=None,
+        cancel_event=None,
+        store_blocks=True,
+    ):
+        entries = []
+        for directory, subdirectories, filenames in os.walk(
+            self._repo_path,
+            topdown=True,
+            followlinks=False,
+        ):
+            relative_directory = os.path.relpath(directory, self._repo_path)
+            if relative_directory == ".":
+                relative_directory = ""
+            kept_directories = []
+            for name in sorted(subdirectories):
+                relative = (
+                    os.path.join(relative_directory, name)
+                    if relative_directory
+                    else name
+                )
+                relative = relative.replace(os.sep, "/")
+                if self._is_ignored(relative, ignore):
+                    continue
+                relative = self._validate_path(relative)
+                full_path = os.path.join(directory, name)
+                info = os.lstat(full_path)
+                if stat.S_ISLNK(info.st_mode):
+                    entries.append(self._entry_for_special(relative, full_path, info))
+                else:
+                    if not stat.S_ISDIR(info.st_mode):
+                        raise ValueError(f"Unsupported filesystem entry: {relative}")
+                    entries.append(self._entry_for_directory(relative, info))
+                    kept_directories.append(name)
+            subdirectories[:] = kept_directories
+
+            for name in sorted(filenames):
+                relative = (
+                    os.path.join(relative_directory, name)
+                    if relative_directory
+                    else name
+                )
+                relative = relative.replace(os.sep, "/")
+                if self._is_ignored(relative, ignore):
+                    continue
+                relative = self._validate_path(relative)
+                full_path = os.path.join(directory, name)
+                info = os.lstat(full_path)
+                if stat.S_ISREG(info.st_mode):
+                    entry = self._entry_for_file(
+                        relative,
+                        full_path,
+                        info,
+                        task_id,
+                        cancel_event,
+                        store_blocks,
+                    )
+                else:
+                    entry = self._entry_for_special(relative, full_path, info)
+                entries.append(entry)
+        return sorted(entries, key=lambda entry: entry["path"])
+
+    @staticmethod
+    def _entry_for_directory(path, info):
+        return {
+            "path": path,
+            "kind": "dir",
+            "mode": stat.S_IMODE(info.st_mode),
+            "size": 0,
+            "mtime_ns": info.st_mtime_ns,
+            "link": "",
+            "blocks": [],
+            "block_sizes": [],
+        }
+
+    @staticmethod
+    def _entry_for_special(path, full_path, info):
+        if stat.S_ISLNK(info.st_mode):
+            kind = "symlink"
+            link = os.readlink(full_path)
+        elif stat.S_ISFIFO(info.st_mode):
+            kind = "fifo"
+            link = ""
+        else:
+            raise ValueError(f"Unsupported filesystem entry: {path}")
+        return {
+            "path": path,
+            "kind": kind,
+            "mode": stat.S_IMODE(info.st_mode),
+            "size": 0,
+            "mtime_ns": info.st_mtime_ns,
+            "link": link,
+            "blocks": [],
+            "block_sizes": [],
+        }
+
+    def _entry_for_file(
+        self,
+        path,
+        full_path,
+        info,
+        task_id,
+        cancel_event,
+        store_blocks,
+    ):
+        from bottles.backend.state import TaskManager
+
+        block_ids = []
+        block_sizes = []
+        descriptor = os.open(full_path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
+        try:
+            with os.fdopen(descriptor, "rb") as source:
+                actual_info = os.fstat(source.fileno())
+                if not stat.S_ISREG(actual_info.st_mode):
+                    raise ValueError(f"File changed type while snapshotting: {path}")
+                while True:
+                    if cancel_event and cancel_event.is_set():
+                        raise CancelledError
+                    data = source.read(self._block_size)
+                    if not data:
+                        break
+                    block_ids.append(
+                        self._put_block(data) if store_blocks else hexdigest(data)
+                    )
+                    block_sizes.append(len(data))
+                info = actual_info
+        except Exception:
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
+            raise
+        if task_id:
+            task = TaskManager.get(task_id)
+            if task:
+                task.subtitle = path
+        return {
+            "path": path,
+            "kind": "file",
+            "mode": stat.S_IMODE(info.st_mode),
+            "size": info.st_size,
+            "mtime_ns": info.st_mtime_ns,
+            "link": "",
+            "blocks": block_ids,
+            "block_sizes": block_sizes,
+        }
+
+    def _head(self):
+        return self._read_json(os.path.join(self._meta_path, "HEAD.json"))
+
+    def _read_ref(self, branch):
+        self._validate_branch_name(branch)
+        path = os.path.join(self._meta_path, "refs", "heads", branch)
+        if os.path.islink(path) or not os.path.isfile(path):
+            raise ValueError(f"Invalid native snapshot branch reference: {branch}")
+        with open(path, "r", encoding="utf-8") as source:
+            return source.read().strip()
+
+    def _active_id(self, head=None):
+        head = head or self._head()
+        if head.get("type") == "branch":
+            branch = head.get("name", "")
+            self._validate_branch_name(branch)
+            return self._read_ref(branch)
+        if head.get("type") == "commit":
+            return head.get("id", "")
+        raise ValueError("Invalid native snapshot HEAD")
+
+    def _commit_path(self, state_id):
+        return os.path.join(self._meta_path, "commits", f"{state_id}.json")
+
+    def _load_commit(self, state_id):
+        path = self._commit_path(state_id)
+        if not os.path.isfile(path):
+            raise FVSStateNotFound(state_id)
+        commit = self._read_json(path)
+        if commit.get("id") != state_id or not isinstance(commit.get("files"), list):
+            raise ValueError(f"Invalid native snapshot metadata: {state_id}")
+        return commit
+
+    def _resolve_state(self, state_id):
+        state_id = str(state_id)
+        if not state_id:
+            raise FVSStateNotFound(state_id)
+        available = list(self.__states)
+        matches = [key for key in available if key.startswith(state_id)]
+        if len(matches) == 1:
+            return matches[0]
+        raise FVSStateNotFound(state_id)
 
     def commit(
         self,
         message: str,
-        ignore: list = None,
-        task_id: str = None,
+        ignore: list | None = None,
+        task_id: str | None = None,
         cancel_event=None,
     ):
-        """Create a commit. Does NOT auto-refresh; caller should refresh if needed."""
-        from bottles.backend.state import TaskManager
-
+        """Create a snapshot without refreshing cached state properties."""
         if cancel_event and cancel_event.is_set():
             raise CancelledError
-
         with self._lock, self._commit_lock(cancel_event):
-            metadata_snapshot = (
-                self._snapshot_commit_metadata() if cancel_event is not None else None
-            )
-            repository_files = (
-                self._snapshot_repository_files() if cancel_event is not None else None
-            )
-            args = [self._fvs2, "commit", "-m", message, "-v"]
-
-            process = subprocess.Popen(
-                args,
-                cwd=self._repo_path,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,
-                universal_newlines=True,
-            )
-
-            last_update = 0
-            captured_stdout = ""
-            pending_stdout = ""
-
-            def output_text(output):
-                if isinstance(output, bytes):
-                    return output.decode(errors="replace")
-                return output or ""
-
-            def update_progress(output, flush=False):
-                nonlocal captured_stdout, last_update, pending_stdout
-                output = output_text(output)
-                if output.startswith(captured_stdout):
-                    pending_stdout += output[len(captured_stdout) :]
-                else:
-                    pending_stdout += output
-                captured_stdout = output
-
-                lines = pending_stdout.splitlines(keepends=True)
-                pending_stdout = ""
-                for line in lines:
-                    if not flush and not line.endswith(("\n", "\r")):
-                        pending_stdout = line
-                        continue
-                    line = line.strip()
-                    if line.startswith("hashing: "):
-                        current_time = time.time()
-                        if current_time - last_update > 0.1:
-                            file_path = line.replace("hashing: ", "")
-                            if task_id:
-                                task = TaskManager.get(task_id)
-                                if task:
-                                    task.subtitle = file_path
-                            last_update = current_time
-
-            while True:
-                try:
-                    stdout, stderr = process.communicate(timeout=0.1)
-                    update_progress(stdout, flush=True)
-                    break
-                except subprocess.TimeoutExpired as error:
-                    update_progress(error.output)
-                    if not cancel_event or not cancel_event.is_set():
-                        continue
-
-                    try:
-                        process.terminate()
-                    except ProcessLookupError:
-                        pass
-                    try:
-                        stdout, stderr = process.communicate(timeout=1)
-                    except subprocess.TimeoutExpired:
-                        try:
-                            process.kill()
-                        except ProcessLookupError:
-                            pass
-                        stdout, stderr = process.communicate()
-
-                    if process.returncode == 0:
-                        update_progress(stdout, flush=True)
-                        break
-
-                    self._discard_cancelled_commit(
-                        metadata_snapshot,
-                        repository_files,
-                    )
-                    raise CancelledError
-
-            if process.returncode != 0:
-                full_stdout = output_text(stdout).lower()
-                full_stderr = output_text(stderr).lower()
-                if (
-                    "nothing to commit" in full_stdout
-                    or "nothing to commit" in full_stderr
-                ):
+            files = self._scan_files(ignore, task_id, cancel_event)
+            head = self._head()
+            active_id = self._active_id(head)
+            if active_id:
+                previous = self._load_commit(active_id)
+                if files == previous["files"]:
                     raise FVSNothingToCommit()
-                raise RuntimeError(f"FVS commit failed: {stderr}")
+            if cancel_event and cancel_event.is_set():
+                raise CancelledError
+            timestamp = int(time.time())
+            created_ns = time.time_ns()
+            document = {
+                "format": 1,
+                "time_utc": timestamp,
+                "created_ns": created_ns,
+                "message": str(message),
+                "files": files,
+            }
+            encoded = json.dumps(
+                document,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+            state_id = hexdigest(encoded)
+            document["id"] = state_id
+            self._sync_directory(os.path.join(self._meta_path, "blocks"))
+            self._write_json(self._commit_path(state_id), document)
+            if head.get("type") == "branch":
+                branch = head.get("name")
+                self._validate_branch_name(branch)
+                self._write_atomic(
+                    os.path.join(self._meta_path, "refs", "heads", branch),
+                    f"{state_id}\n".encode(),
+                )
+            else:
+                self._write_json(
+                    os.path.join(self._meta_path, "HEAD.json"),
+                    {"type": "commit", "id": state_id},
+                )
 
     def restore_state(
         self,
         state_id: str,
-        ignore: list = None,
+        ignore: list | None = None,
         reset: bool = True,
-        task_id: str = None,
+        task_id: str | None = None,
     ):
-        """Restore to a state. Does NOT auto-refresh; caller should refresh if needed."""
         from bottles.backend.state import TaskManager
 
         with self._lock, self._commit_lock():
-            state_id = str(state_id)
-            matched = False
-            for k in self.__states.keys():
-                if state_id.startswith(k) or k.startswith(state_id):
-                    state_id = k
-                    matched = True
-                    break
-            if not matched:
-                raise FVSStateNotFound(state_id)
+            resolved_id = self._resolve_state(state_id)
+            commit = self._load_commit(resolved_id)
+            target = {}
+            for entry in commit["files"]:
+                if not isinstance(entry, dict):
+                    raise TypeError("Invalid native snapshot file entry")
+                path = self._validate_path(entry.get("path"))
+                if self._is_ignored(path, ignore):
+                    continue
+                if path in target:
+                    raise ValueError(f"Duplicate path in snapshot: {path}")
+                kind = entry.get("kind")
+                if kind not in ("file", "dir", "symlink", "fifo"):
+                    raise ValueError(f"Invalid snapshot entry kind for {path}")
+                if kind == "symlink" and not isinstance(entry.get("link"), str):
+                    raise ValueError(f"Invalid snapshot symlink target for {path}")
+                target[path] = entry
+            for path, entry in target.items():
+                parts = path.split("/")
+                for index in range(1, len(parts)):
+                    parent = "/".join(parts[:index])
+                    if parent in target and target[parent]["kind"] != "dir":
+                        raise ValueError(
+                            f"Non-directory snapshot entry is a parent of {path!r}"
+                        )
+                if entry["kind"] == "file":
+                    block_ids = entry.get("blocks")
+                    block_sizes = entry.get("block_sizes")
+                    if (
+                        not isinstance(block_ids, list)
+                        or not isinstance(block_sizes, list)
+                        or len(block_ids) != len(block_sizes)
+                        or any(
+                            not isinstance(size, int) or size < 0
+                            for size in block_sizes
+                        )
+                        or sum(block_sizes) != entry.get("size")
+                    ):
+                        raise ValueError(f"Invalid snapshot block metadata for {path}")
+                    for block_id, block_size in zip(block_ids, block_sizes):
+                        if len(self._read_block(block_id)) != block_size:
+                            raise ValueError(f"Snapshot block size mismatch for {path}")
+                elif entry.get("blocks") or entry.get("block_sizes"):
+                    raise ValueError(f"Unexpected data blocks for {path}")
+            current = {
+                entry["path"]: entry
+                for entry in self._scan_files(
+                    ignore,
+                    task_id,
+                    store_blocks=False,
+                )
+            }
+            if current == target:
+                raise FVSNothingToRestore()
 
-            args = [self._fvs2, "restore", "-s", state_id, "-v"]
             if reset:
-                args.append("--reset")
+                remove_paths = [
+                    path
+                    for path, entry in current.items()
+                    if (path in target and target[path]["kind"] != entry["kind"])
+                    or (path not in target and entry["kind"] != "dir")
+                ]
+                for path in sorted(
+                    remove_paths,
+                    key=lambda value: value.count("/"),
+                    reverse=True,
+                ):
+                    self._remove_path(path)
 
-            process = subprocess.Popen(
-                args,
-                cwd=self._repo_path,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                bufsize=1,
-                universal_newlines=True,
+            directory_entries = []
+            for path, entry in sorted(
+                target.items(),
+                key=lambda item: (item[0].count("/"), item[0]),
+            ):
+                if task_id:
+                    task = TaskManager.get(task_id)
+                    if task:
+                        task.subtitle = path
+                full_path = os.path.join(self._repo_path, *path.split("/"))
+                self._ensure_parent(path)
+                kind = entry["kind"]
+                if kind == "dir":
+                    if os.path.lexists(full_path) and (
+                        os.path.islink(full_path) or not os.path.isdir(full_path)
+                    ):
+                        self._remove_path(path)
+                    os.makedirs(full_path, exist_ok=True)
+                    directory_entries.append((full_path, entry))
+                elif kind == "symlink":
+                    if os.path.lexists(full_path):
+                        self._remove_path(path)
+                    os.symlink(entry["link"], full_path)
+                    os.utime(
+                        full_path,
+                        ns=(entry["mtime_ns"], entry["mtime_ns"]),
+                        follow_symlinks=False,
+                    )
+                elif kind == "fifo":
+                    if os.path.lexists(full_path):
+                        self._remove_path(path)
+                    os.mkfifo(full_path, entry["mode"])
+                    os.chmod(full_path, entry["mode"])
+                    os.utime(full_path, ns=(entry["mtime_ns"], entry["mtime_ns"]))
+                elif kind == "file":
+                    current_entry = current.get(path)
+                    if current_entry == entry:
+                        continue
+                    self._write_file(full_path, entry)
+                else:
+                    raise ValueError(f"Unsupported snapshot entry kind: {kind!r}")
+
+            if reset:
+                current_directories = [
+                    path
+                    for path, entry in current.items()
+                    if entry["kind"] == "dir" and path not in target
+                ]
+                for path in sorted(
+                    current_directories,
+                    key=lambda value: value.count("/"),
+                    reverse=True,
+                ):
+                    full_path = os.path.join(self._repo_path, *path.split("/"))
+                    try:
+                        os.rmdir(full_path)
+                    except OSError:
+                        pass
+
+            for full_path, entry in reversed(directory_entries):
+                os.chmod(full_path, entry["mode"])
+                os.utime(
+                    full_path,
+                    ns=(entry["mtime_ns"], entry["mtime_ns"]),
+                    follow_symlinks=False,
+                )
+
+    def _ensure_parent(self, path):
+        current = self._repo_path
+        for part in path.split("/")[:-1]:
+            current = os.path.join(current, part)
+            if os.path.lexists(current) and (
+                os.path.islink(current) or not os.path.isdir(current)
+            ):
+                relative = os.path.relpath(current, self._repo_path)
+                self._remove_path(relative)
+            os.makedirs(current, exist_ok=True)
+
+    def _remove_path(self, path):
+        self._validate_path(path)
+        full_path = os.path.join(self._repo_path, *path.split("/"))
+        if not os.path.lexists(full_path):
+            return
+        if os.path.islink(full_path) or not os.path.isdir(full_path):
+            os.unlink(full_path)
+        else:
+            os.rmdir(full_path)
+
+    def _write_file(self, full_path, entry):
+        if len(entry["blocks"]) != len(entry["block_sizes"]):
+            raise ValueError(f"Invalid snapshot block metadata for {entry['path']}")
+        directory = os.path.dirname(full_path)
+        descriptor, temporary = tempfile.mkstemp(
+            prefix=".bottles-restore-", dir=directory
+        )
+        try:
+            with os.fdopen(descriptor, "wb") as target:
+                total = 0
+                for block_id, block_size in zip(entry["blocks"], entry["block_sizes"]):
+                    data = self._read_block(block_id)
+                    if len(data) != block_size:
+                        raise ValueError(
+                            f"Snapshot block size mismatch for {entry['path']}"
+                        )
+                    target.write(data)
+                    total += len(data)
+                if total != entry["size"]:
+                    raise ValueError(f"Snapshot file size mismatch for {entry['path']}")
+                target.flush()
+                os.fchmod(target.fileno(), entry["mode"])
+                os.fsync(target.fileno())
+            os.replace(temporary, full_path)
+            os.utime(
+                full_path,
+                ns=(entry["mtime_ns"], entry["mtime_ns"]),
+                follow_symlinks=False,
             )
-
-            last_update = 0
-            while True:
-                line = process.stdout.readline()
-                if not line and process.poll() is not None:
-                    break
-                if line:
-                    line = line.strip()
-                    if line.startswith("restoring: "):
-                        current_time = time.time()
-                        if current_time - last_update > 0.1:
-                            file_path = line.replace("restoring: ", "")
-                            if task_id:
-                                task = TaskManager.get(task_id)
-                                if task:
-                                    task.subtitle = file_path
-                            last_update = current_time
-
-            stdout, stderr = process.communicate()
-            if process.returncode != 0:
-                if "nothing to restore" in stderr.lower():
-                    raise FVSNothingToRestore()
-                raise RuntimeError(f"FVS restore failed: {stderr}")
+        finally:
+            try:
+                os.remove(temporary)
+            except FileNotFoundError:
+                pass
 
     def _refresh(self):
-        """Fetch status, states and branches in one pass."""
         with self._lock:
             self.__states = {}
             self.__active_state_id = None
             self.__active_branch = None
             self.__branches = []
             self.__has_no_states = True
-
-            if not os.path.exists(os.path.join(self._repo_path, ".fvs2")):
+            self.__dirty = False
+            self.__changed_files = 0
+            if not os.path.isdir(self._meta_path):
                 return
 
-            status_res = self._run_cmd("status", check=False)
-            if status_res.returncode == 0:
-                for sline in status_res.stdout.split("\n"):
-                    if sline.startswith("head_commit="):
-                        self.__active_state_id = sline.replace(
-                            "head_commit=", ""
-                        ).strip()
-                    elif sline.startswith("branch="):
-                        self.__active_branch = sline.replace("branch=", "").strip()
+            self._validate_native_store()
+            commits_path = os.path.join(self._meta_path, "commits")
+            for filename in os.listdir(commits_path):
+                if not filename.endswith(".json"):
+                    continue
+                commit = self._read_json(os.path.join(commits_path, filename))
+                state_id = commit.get("id")
+                if not self._is_state_id(state_id) or filename != f"{state_id}.json":
+                    raise ValueError(f"Invalid native snapshot file: {filename}")
+                self.__states[state_id] = {
+                    "timestamp": int(commit.get("time_utc", 0)),
+                    "message": str(commit.get("message", "")),
+                }
+            head = self._head()
+            if head.get("type") == "branch":
+                self.__active_branch = head.get("name")
+            active_state_id = self._active_id(head)
+            if active_state_id and active_state_id not in self.__states:
+                raise ValueError("Native snapshot HEAD points to a missing state")
+            self.__active_state_id = active_state_id or None
+            refs_path = os.path.join(self._meta_path, "refs", "heads")
+            self.__branches = []
+            for name in os.listdir(refs_path):
+                if name.startswith("."):
+                    continue
+                self._validate_branch_name(name)
+                state_id = self._read_ref(name)
+                if state_id and state_id not in self.__states:
+                    raise ValueError(f"Branch {name!r} points to a missing snapshot")
+                self.__branches.append(name)
+            self.__branches.sort()
+            self.__has_no_states = not bool(self.__states)
 
-            states_res = self._run_cmd("states", check=False)
-            if states_res.returncode == 0:
-                for line in states_res.stdout.strip().split("\n"):
-                    line = line.strip()
-                    if not line:
-                        continue
-                    parts = line.split("  ", 2)
-                    if len(parts) >= 3:
-                        state_id = parts[0].strip()
-                        time_str = parts[1].strip()
-                        message = parts[2].strip()
-                        try:
-                            dt = datetime.strptime(
-                                time_str.split(".")[0].replace("Z", ""),
-                                "%Y-%m-%dT%H:%M:%S",
-                            )
-                            timestamp = int(datetime.timestamp(dt))
-                        except:
-                            timestamp = int(datetime.timestamp(datetime.now()))
-                        self.__states[state_id] = {
-                            "timestamp": timestamp,
-                            "message": message,
-                        }
-                if self.__states:
-                    self.__has_no_states = False
-
-            branches_res = self._run_cmd("branch", "list", check=False)
-            if branches_res.returncode == 0:
-                self.__branches = [
-                    b.strip().lstrip("* ")
-                    for b in branches_res.stdout.split("\n")
-                    if b.strip()
-                ]
-
-    def check_dirty(self):
-        """Specifically runs the slow dirty check and updates the dirty/changed_files properties."""
+    def check_dirty(self, ignore: list | None = None):
         with self._lock:
-            if not os.path.exists(os.path.join(self._repo_path, ".fvs2")):
+            self.__dirty = False
+            self.__changed_files = 0
+            if not os.path.isdir(self._meta_path) or not self.__active_state_id:
                 return
-            res = self._run_cmd("status", "--check-dirty", check=False)
-            if res.returncode == 0:
-                for line in res.stdout.splitlines():
-                    sline = line.strip().lower()
-                    if sline.startswith("dirty="):
-                        self.__dirty = sline.replace("dirty=", "").strip() == "true"
-                    elif sline.startswith("changed_files="):
-                        try:
-                            self.__changed_files = int(
-                                sline.replace("changed_files=", "").strip()
-                            )
-                        except ValueError:
-                            pass
+            current = {
+                entry["path"]: entry
+                for entry in self._scan_files(ignore, store_blocks=False)
+            }
+            previous = {
+                entry["path"]: entry
+                for entry in self._load_commit(self.__active_state_id)["files"]
+            }
+            changed = {
+                path
+                for path in current.keys() | previous.keys()
+                if current.get(path) != previous.get(path)
+            }
+            self.__changed_files = len(changed)
+            self.__dirty = bool(changed)
 
     @property
     def has_no_states(self) -> bool:
@@ -481,11 +929,11 @@ class FVSRepo:
         return self.__states
 
     @property
-    def active_state_id(self) -> Optional[str]:
+    def active_state_id(self) -> str | None:
         return self.__active_state_id
 
     @property
-    def active_branch(self) -> Optional[str]:
+    def active_branch(self) -> str | None:
         return self.__active_branch
 
     @property
@@ -501,22 +949,35 @@ class FVSRepo:
         return self.__branches
 
     def create_branch(self, branch_name: str):
-        """Create a branch. Does NOT auto-refresh; caller should refresh if needed."""
         with self._lock, self._commit_lock():
-            res = self._run_cmd("branch", "create", branch_name, check=False)
-            if res.returncode != 0:
-                raise RuntimeError(f"FVS create branch failed: {res.stderr}")
+            self._validate_branch_name(branch_name)
+            path = os.path.join(self._meta_path, "refs", "heads", branch_name)
+            if os.path.exists(path):
+                raise ValueError(f"Branch already exists: {branch_name}")
+            self._write_atomic(
+                path,
+                f"{self._active_id()}\n".encode(),
+            )
 
     def delete_branch(self, branch_name: str):
-        """Delete a branch. Does NOT auto-refresh; caller should refresh if needed."""
         with self._lock, self._commit_lock():
-            res = self._run_cmd("branch", "delete", branch_name, check=False)
-            if res.returncode != 0:
-                raise RuntimeError(f"FVS delete branch failed: {res.stderr}")
+            self._validate_branch_name(branch_name)
+            head = self._head()
+            if head.get("type") == "branch" and head.get("name") == branch_name:
+                raise ValueError("Cannot delete the active branch")
+            path = os.path.join(self._meta_path, "refs", "heads", branch_name)
+            if not os.path.isfile(path):
+                raise ValueError(f"Branch does not exist: {branch_name}")
+            os.remove(path)
+            self._sync_directory(os.path.dirname(path))
 
     def checkout(self, target: str):
-        """Switch HEAD to a branch. Does NOT auto-refresh; caller should refresh if needed."""
         with self._lock, self._commit_lock():
-            res = self._run_cmd("checkout", target, check=False)
-            if res.returncode != 0:
-                raise RuntimeError(f"FVS checkout failed: {res.stderr}")
+            self._validate_branch_name(target)
+            path = os.path.join(self._meta_path, "refs", "heads", target)
+            if os.path.isfile(path):
+                head = {"type": "branch", "name": target}
+            else:
+                state_id = self._resolve_state(target)
+                head = {"type": "commit", "id": state_id}
+            self._write_json(os.path.join(self._meta_path, "HEAD.json"), head)

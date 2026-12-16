@@ -1,272 +1,331 @@
-import subprocess
-import sys
-import time
+import ctypes
+import ctypes.util
+import json
+import os
 from concurrent.futures import CancelledError
-from pathlib import Path
 from threading import Event
-from threading import Thread
 
 import pytest
 
-from bottles.backend.state import SignalManager, Task, TaskManager
+from bottles.fvs.blake3 import hexdigest
+from bottles.fvs.exceptions import FVSNothingToCommit
 from bottles.fvs.repo import FVSRepo
 
 
-@pytest.fixture(autouse=True)
-def isolated_tasks():
-    tasks = TaskManager._TASKS
-    signals = SignalManager._SIGNALS
-    TaskManager._TASKS = {}
-    SignalManager._SIGNALS = {}
-    yield
-    TaskManager._TASKS = tasks
-    SignalManager._SIGNALS = signals
+def write_json(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value), encoding="utf-8")
 
 
-def make_repo(tmp_path):
-    meta_path = tmp_path / ".fvs2"
-    ref_path = meta_path / "refs" / "heads" / "main"
-    ref_path.parent.mkdir(parents=True, exist_ok=True)
-    (meta_path / "HEAD.json").write_text('{"type": "branch", "name": "main"}\n')
-    (meta_path / "index.json").write_text('{"commits": null}\n')
-    ref_path.write_text("old-head\n")
-    repo = object.__new__(FVSRepo)
-    repo._repo_path = str(tmp_path)
-    repo._fvs2 = "fvs2"
-    repo._lock = FVSRepo._get_repo_lock(str(tmp_path))
-    return repo
+def test_native_snapshots_restore_and_branch_without_fvs2(tmp_path, monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    bottle = tmp_path / "bottle"
+    bottle.mkdir()
+    repo = FVSRepo(str(bottle), use_compression=True)
+    assert (bottle / ".bottles-snapshots").is_dir()
+    assert not (bottle / ".fvs2").exists()
+
+    program = bottle / "drive_c" / "program.exe"
+    program.parent.mkdir()
+    program.write_bytes(b"first version" * 100)
+    repo.commit("initial")
+    repo._refresh()
+    first_state = repo.active_state_id
+    repo.create_branch("testing")
+
+    program.write_bytes(b"second version")
+    extra_file = bottle / "drive_c" / "extra.txt"
+    extra_file.write_text("extra", encoding="utf-8")
+    repo.commit("updated")
+    repo._refresh()
+    assert repo.active_branch == "main"
+    assert repo.active_state_id != first_state
+
+    repo.checkout("testing")
+    repo._refresh()
+    assert repo.active_state_id == first_state
+    repo.restore_state(first_state)
+    assert program.read_bytes() == b"first version" * 100
+    assert not extra_file.exists()
+
+    with pytest.raises(FVSNothingToCommit):
+        repo.commit("no change")
 
 
-def read_metadata(path):
-    meta_path = Path(path) / ".fvs2"
-    return (
-        (meta_path / "HEAD.json").read_bytes(),
-        (meta_path / "index.json").read_bytes(),
-        (meta_path / "refs" / "heads" / "main").read_bytes(),
-    )
+def test_native_raw_block_starting_with_compression_magic(tmp_path):
+    bottle = tmp_path / "bottle"
+    bottle.mkdir()
+    repo = FVSRepo(str(bottle))
+    file_path = bottle / "payload.bin"
+    original = b"BTSZ" + b"not compressed data"
+    file_path.write_bytes(original)
+    repo.commit("raw block")
+    repo._refresh()
+    state_id = repo.active_state_id
+
+    file_path.write_bytes(b"changed")
+    repo.restore_state(state_id)
+    assert file_path.read_bytes() == original
 
 
-class FakeProcess:
-    def __init__(self, cancel_event, repo_path, stage, stubborn=False):
-        self.cancel_event = cancel_event
-        self.repo_path = Path(repo_path)
-        self.stage = stage
-        self.stubborn = stubborn
-        self.returncode = None
-        self.terminated = False
-        self.killed = False
-        self.calls = 0
-
-    def mutate_metadata(self):
-        meta_path = self.repo_path / ".fvs2"
-        (meta_path / "commits").mkdir(exist_ok=True)
-        (meta_path / "commits" / "new-state.json").write_text("new commit")
-        (meta_path / "blocks").mkdir(exist_ok=True)
-        (meta_path / "blocks" / "new-block").write_text("new block")
-        if self.stage in ("index", "head"):
-            (meta_path / "index.json").write_text('{"commits": ["new"]}\n')
-        if self.stage == "head":
-            (meta_path / "refs" / "heads" / "main").write_text("new-head\n")
-
-    def communicate(self, timeout=None):
-        self.calls += 1
-        if self.killed:
-            self.returncode = -9
-            return ("", "")
-        if self.terminated:
-            if self.stubborn:
-                raise subprocess.TimeoutExpired("fvs2", timeout)
-            self.returncode = -15
-            return ("", "")
-        self.mutate_metadata()
-        self.cancel_event.set()
-        raise subprocess.TimeoutExpired(
-            "fvs2",
-            timeout,
-            output=b"hashing: drive_c/program.exe\n",
-        )
-
-    def terminate(self):
-        self.terminated = True
-
-    def kill(self):
-        self.killed = True
-
-
-@pytest.mark.parametrize("stubborn", (False, True))
-@pytest.mark.parametrize("stage", ("commit", "index", "head"))
-def test_commit_terminates_process_on_cancellation(
-    tmp_path, monkeypatch, stubborn, stage
-):
+def test_cancelled_commit_does_not_publish_partial_state(tmp_path, monkeypatch):
+    bottle = tmp_path / "bottle"
+    bottle.mkdir()
+    repo = FVSRepo(str(bottle), block_size=4)
+    (bottle / "payload.bin").write_bytes(b"multiple blocks")
     cancel_event = Event()
-    repo = make_repo(tmp_path)
-    before = read_metadata(tmp_path)
-    process = FakeProcess(
-        cancel_event,
-        tmp_path,
-        stage,
-        stubborn=stubborn,
-    )
-    monkeypatch.setattr(subprocess, "Popen", lambda *_args, **_kwargs: process)
+    put_block = repo._put_block
 
+    def cancel_after_first_block(data):
+        block_id = put_block(data)
+        cancel_event.set()
+        return block_id
+
+    monkeypatch.setattr(repo, "_put_block", cancel_after_first_block)
     with pytest.raises(CancelledError):
-        repo.commit("snapshot", cancel_event=cancel_event)
-
-    assert process.terminated
-    assert process.killed is stubborn
-    assert read_metadata(tmp_path) == before
-    assert list((tmp_path / ".fvs2" / "commits").iterdir()) == []
-    assert list((tmp_path / ".fvs2" / "blocks").iterdir()) == []
+        repo.commit("cancelled", cancel_event=cancel_event)
+    repo._refresh()
+    assert repo.active_state_id is None
+    assert repo.states == {}
+    assert list((bottle / ".bottles-snapshots" / "commits").iterdir()) == []
 
 
-def test_commit_keeps_success_that_finishes_during_cancellation(tmp_path, monkeypatch):
-    cancel_event = Event()
-    repo = make_repo(tmp_path)
+def test_dirty_check_respects_exclusion_patterns(tmp_path):
+    bottle = tmp_path / "bottle"
+    bottle.mkdir()
+    repo = FVSRepo(str(bottle))
+    (bottle / "drive_c").mkdir()
+    (bottle / "drive_c" / "keep.dat").write_text("tracked", encoding="utf-8")
+    cache = bottle / "drive_c" / "cache-data"
+    cache.write_text("before", encoding="utf-8")
+    repo.commit("excluding cache", ignore=["*cache*"])
+    repo._refresh()
 
-    class CompletedProcess(FakeProcess):
-        def communicate(self, timeout=None):
-            self.calls += 1
-            if self.terminated:
-                self.returncode = 0
-                return ("hashing: drive_c/program.exe\n", "")
-            self.mutate_metadata()
-            self.cancel_event.set()
-            raise subprocess.TimeoutExpired("fvs2", timeout)
+    cache.write_text("after", encoding="utf-8")
+    repo.check_dirty(ignore=["*cache*"])
+    assert not repo.dirty
+    repo.check_dirty()
+    assert repo.dirty
 
-    process = CompletedProcess(cancel_event, tmp_path, "head")
-    monkeypatch.setattr(subprocess, "Popen", lambda *_args, **_kwargs: process)
 
-    repo.commit("snapshot", cancel_event=cancel_event)
+def test_imports_legacy_inline_states_preserving_history(tmp_path):
+    bottle = tmp_path / "bottle"
+    old_meta = bottle / ".fvs2"
+    block_size = 4
+    data = b"old snapshot data"
+    blocks = [data[i : i + block_size] for i in range(0, len(data), block_size)]
+    block_ids = [hexdigest(block) for block in blocks]
+    for block_id, block in zip(block_ids, blocks):
+        path = old_meta / "blocks" / block_id
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(block)
 
-    assert process.returncode == 0
-    assert read_metadata(tmp_path)[1:] == (
-        b'{"commits": ["new"]}\n',
-        b"new-head\n",
+    state_id = "a" * 64
+    write_json(old_meta / "config.json", {"block_size": block_size})
+    write_json(
+        old_meta / "commits" / f"{state_id}.json",
+        {
+            "id": state_id,
+            "time_utc": 1234,
+            "message": "legacy state",
+            "block_size": block_size,
+            "files": [
+                {
+                    "path": "drive_c/legacy.dat",
+                    "mode": 0o644,
+                    "size": len(data),
+                    "mod_time": 1234,
+                    "blocks": block_ids,
+                }
+            ],
+        },
     )
+    write_json(old_meta / "HEAD.json", {"type": "branch", "name": "main"})
+    ref = old_meta / "refs" / "heads" / "main"
+    ref.parent.mkdir(parents=True, exist_ok=True)
+    ref.write_text(f"{state_id}\n", encoding="utf-8")
+    feature_ref = ref.parent / "testing"
+    feature_ref.write_text(f"{state_id}\n", encoding="utf-8")
+
+    repo = FVSRepo(str(bottle))
+    assert repo.active_state_id == state_id
+    assert repo.branches == ["main", "testing"]
+    assert repo.states[state_id] == {"timestamp": 1234, "message": "legacy state"}
+    assert (old_meta / "commits" / f"{state_id}.json").exists()
+    assert (bottle / ".bottles-snapshots" / "commits" / f"{state_id}.json").exists()
+
+    restored_file = bottle / "drive_c" / "legacy.dat"
+    restored_file.parent.mkdir(parents=True)
+    restored_file.write_text("changed", encoding="utf-8")
+    repo.restore_state(state_id[:12])
+    assert restored_file.read_bytes() == data
+    assert (old_meta / "commits" / f"{state_id}.json").exists()
 
 
-def test_commit_holds_process_lock_during_cancelled_restore(tmp_path, monkeypatch):
-    cancel_event = Event()
-    repo = make_repo(tmp_path)
-    restore_started = Event()
-    allow_restore = Event()
-    process = FakeProcess(cancel_event, tmp_path, "head")
-    original_restore = repo._restore_commit_metadata
-    original_popen = subprocess.Popen
-    errors = []
-
-    def restore(snapshot):
-        restore_started.set()
-        assert allow_restore.wait(1)
-        original_restore(snapshot)
-
-    monkeypatch.setattr(subprocess, "Popen", lambda *_args, **_kwargs: process)
-    monkeypatch.setattr(repo, "_restore_commit_metadata", restore)
-
-    commit_thread = Thread(
-        target=lambda: run_cancelled_commit(repo, cancel_event, errors),
-    )
-    commit_thread.start()
-    assert restore_started.wait(1)
-
-    acquired = tmp_path / "acquired"
-    lock_process = original_popen(
+def test_imports_current_tree_states_and_symlinks(tmp_path):
+    bottle = tmp_path / "bottle"
+    old_meta = bottle / ".fvs2"
+    block_data = b"tree snapshot"
+    block_id = hexdigest(block_data)
+    root_tree = json.dumps(
+        [{"n": "drive_c", "k": "d", "m": 0o755, "d": "TREE_CHILD"}],
+        separators=(",", ":"),
+    ).encode()
+    child_tree = json.dumps(
         [
-            sys.executable,
-            "-c",
-            """
-import sys
-from pathlib import Path
-from bottles.fvs.repo import FVSRepo
-
-repo = object.__new__(FVSRepo)
-repo._repo_path = sys.argv[1]
-print("ready", flush=True)
-with repo._commit_lock():
-    Path(sys.argv[2]).touch()
-""",
-            str(tmp_path),
-            str(acquired),
+            {
+                "n": "data.bin",
+                "k": "f",
+                "m": 0o644,
+                "s": len(block_data),
+                "t": 1234,
+                "b": [block_id],
+                "z": [len(block_data)],
+            },
+            {"n": "shortcut", "k": "l", "m": 0o777, "t": 1234, "l": "data.bin"},
         ],
-        stdout=subprocess.PIPE,
-        text=True,
+        separators=(",", ":"),
+    ).encode()
+    child_id = hexdigest(child_tree)
+    root_tree = root_tree.replace(b"TREE_CHILD", child_id.encode())
+    root_id = hexdigest(root_tree)
+    for object_id, content in (
+        (block_id, block_data),
+        (child_id, child_tree),
+        (root_id, root_tree),
+    ):
+        path = old_meta / "blocks" / object_id
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+
+    state_id = "b" * 64
+    write_json(old_meta / "config.json", {"format": 4, "block_size": 4096})
+    write_json(
+        old_meta / "commits" / f"{state_id}.json",
+        {
+            "id": state_id,
+            "format": 4,
+            "time_utc": 1234,
+            "message": "tree state",
+            "root_tree": root_id,
+        },
     )
-    assert lock_process.stdout.readline() == "ready\n"
-    time.sleep(0.2)
-    assert not acquired.exists()
+    write_json(old_meta / "HEAD.json", {"type": "branch", "name": "main"})
+    ref = old_meta / "refs" / "heads" / "main"
+    ref.parent.mkdir(parents=True, exist_ok=True)
+    ref.write_text(f"{state_id}\n", encoding="utf-8")
 
-    allow_restore.set()
-    commit_thread.join(1)
-    assert not commit_thread.is_alive()
-    assert errors == []
-    assert lock_process.wait(1) == 0
-    assert acquired.exists()
-
-
-def run_cancelled_commit(repo, cancel_event, errors):
-    try:
-        repo.commit("snapshot", cancel_event=cancel_event)
-    except CancelledError:
-        return
-    errors.append("commit did not cancel")
+    repo = FVSRepo(str(bottle))
+    repo.restore_state(state_id)
+    assert (bottle / "drive_c" / "data.bin").read_bytes() == block_data
+    assert os.readlink(bottle / "drive_c" / "shortcut") == "data.bin"
 
 
-def test_commit_updates_task_while_process_is_running(tmp_path, monkeypatch):
-    task = Task(cancellable=True)
-    task_id = TaskManager.add(task)
-
-    class CompletedProcess:
-        returncode = 0
-
-        def __init__(self):
-            self.calls = 0
-
-        def communicate(self, timeout=None):
-            self.calls += 1
-            if self.calls == 1:
-                raise subprocess.TimeoutExpired(
-                    "fvs2",
-                    timeout,
-                    output=b"hashing: drive_c/program.exe\n",
-                )
-            return ("hashing: drive_c/program.exe\n", "")
-
-    monkeypatch.setattr(
-        subprocess, "Popen", lambda *_args, **_kwargs: CompletedProcess()
-    )
-
-    make_repo(tmp_path).commit(
-        "snapshot", task_id=task_id, cancel_event=task.cancel_event
-    )
-
-    assert task.subtitle == "drive_c/program.exe"
-
-
-def test_repo_lock_is_shared_by_repository_path(tmp_path):
-    first = make_repo(tmp_path)
-    second = make_repo(tmp_path)
-    other_path = tmp_path / "other"
-    other_path.mkdir()
-    other = make_repo(other_path)
-
-    assert first._lock is second._lock
-    assert first._lock is not other._lock
-
-
-@pytest.mark.parametrize("legacy_path", [".fvs", "states/states.yml"])
-def test_init_repo_skips_legacy_versioning(tmp_path, monkeypatch, caplog, legacy_path):
-    legacy = tmp_path / legacy_path
-    legacy.parent.mkdir(parents=True, exist_ok=True)
-    legacy.touch()
-    repo = object.__new__(FVSRepo)
-    repo._repo_path = str(tmp_path)
-    repo._lock = FVSRepo._get_repo_lock(str(tmp_path))
-    monkeypatch.setattr(
-        repo, "_run_cmd", lambda *args, **kwargs: pytest.fail("fvs2 init ran")
+def test_failed_import_preserves_fvs2_and_does_not_initialize_native_repo(tmp_path):
+    bottle = tmp_path / "bottle"
+    old_meta = bottle / ".fvs2"
+    state_id = "c" * 64
+    block_id = hexdigest(b"expected data")
+    block_path = old_meta / "blocks" / block_id
+    block_path.parent.mkdir(parents=True, exist_ok=True)
+    block_path.write_bytes(b"corrupted")
+    write_json(old_meta / "config.json", {"block_size": 4096})
+    write_json(
+        old_meta / "commits" / f"{state_id}.json",
+        {
+            "id": state_id,
+            "time_utc": 1234,
+            "message": "broken",
+            "block_size": 4096,
+            "files": [
+                {
+                    "path": "drive_c/file.dat",
+                    "mode": 0o644,
+                    "size": len(b"expected data"),
+                    "blocks": [block_id],
+                }
+            ],
+        },
     )
 
-    with caplog.at_level("INFO", logger="bottles.fvs.repo"):
-        repo._init_repo()
+    with pytest.raises(ValueError, match="BLAKE3 verification"):
+        FVSRepo(str(bottle))
+    assert not (bottle / ".bottles-snapshots").exists()
+    assert block_path.read_bytes() == b"corrupted"
+    assert list(bottle.glob(".bottles-snapshots-import-*")) == []
 
-    assert "Legacy versioning detected" in caplog.text
-    assert not (tmp_path / ".fvs2").exists()
+
+def test_import_rejects_packed_repositories_without_modifying_source(tmp_path):
+    bottle = tmp_path / "bottle"
+    blocks = bottle / ".fvs2" / "blocks"
+    blocks.mkdir(parents=True)
+    pack = blocks / "pack-123.pack"
+    pack.write_bytes(b"packed data")
+
+    with pytest.raises(RuntimeError, match="packed blocks"):
+        FVSRepo(str(bottle))
+    assert pack.read_bytes() == b"packed data"
+    assert not (bottle / ".bottles-snapshots").exists()
+
+
+def test_imports_zstandard_compressed_blocks(tmp_path):
+    library_name = ctypes.util.find_library("zstd")
+    if not library_name:
+        pytest.skip("libzstd is not available")
+    library = ctypes.CDLL(library_name)
+    library.ZSTD_compressBound.argtypes = (ctypes.c_size_t,)
+    library.ZSTD_compressBound.restype = ctypes.c_size_t
+    library.ZSTD_compress.argtypes = (
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+        ctypes.c_void_p,
+        ctypes.c_size_t,
+        ctypes.c_int,
+    )
+    library.ZSTD_compress.restype = ctypes.c_size_t
+
+    bottle = tmp_path / "bottle"
+    old_meta = bottle / ".fvs2"
+    data = b"compressed legacy block" * 10
+    source = ctypes.create_string_buffer(data)
+    bound = library.ZSTD_compressBound(len(data))
+    compressed = ctypes.create_string_buffer(bound)
+    written = library.ZSTD_compress(
+        compressed,
+        bound,
+        source,
+        len(data),
+        3,
+    )
+    block_id = hexdigest(data)
+    block_path = old_meta / "blocks" / block_id
+    block_path.parent.mkdir(parents=True)
+    block_path.write_bytes(compressed.raw[:written])
+
+    state_id = "d" * 64
+    write_json(old_meta / "config.json", {"block_size": len(data)})
+    write_json(
+        old_meta / "commits" / f"{state_id}.json",
+        {
+            "id": state_id,
+            "time_utc": 1234,
+            "message": "compressed",
+            "block_size": len(data),
+            "files": [
+                {
+                    "path": "drive_c/data.bin",
+                    "mode": 0o644,
+                    "size": len(data),
+                    "blocks": [block_id],
+                }
+            ],
+        },
+    )
+    write_json(old_meta / "HEAD.json", {"type": "branch", "name": "main"})
+    ref = old_meta / "refs" / "heads" / "main"
+    ref.parent.mkdir(parents=True)
+    ref.write_text(f"{state_id}\n", encoding="utf-8")
+
+    repo = FVSRepo(str(bottle))
+    repo.restore_state(state_id)
+    assert (bottle / "drive_c" / "data.bin").read_bytes() == data

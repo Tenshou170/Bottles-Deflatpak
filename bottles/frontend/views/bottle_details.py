@@ -878,7 +878,7 @@ class BottleView(Adw.Bin):
     def __upgrade_versioning(self, on_close=None):
         """
         This function pop up the upgrade versioning dialog, so the user can
-        upgrade the versioning system from old Bottles built-in to FVS.
+        upgrade the versioning system from the old Bottles built-in snapshots.
         """
 
         def handle_close(_dialog):

@@ -16,7 +16,7 @@
   _7zz,
   libsecret,
   libportal-gtk4,
-  fvs2,
+  zstd,
   vulkan-tools,
   lsfg-vk,
   xdpyinfo,
@@ -99,7 +99,7 @@ python3Packages.buildPythonApplication {
       imagemagick
       vkbasalt-cli
       bubblewrap
-      fvs2
+      zstd
       vulkan-tools
       umu-launcher
       file

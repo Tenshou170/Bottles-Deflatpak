@@ -52,7 +52,6 @@ class HealthChecker:
     markdown: bool = False
     xdpyinfo: bool = False
     ImageMagick: bool = False
-    FVS: bool = False
     glibc_min: str = ""
     kernel: str = ""
     kernel_version: str = ""
@@ -92,15 +91,12 @@ class HealthChecker:
             "markdown",
             "xdpyinfo",
             "convert",  # ImageMagick
-            "fvs2",  # FVS versioning backend
         ]
 
         for tool in tools:
             key = tool
             if tool == "convert":
                 key = "ImageMagick"
-            elif tool == "fvs2":
-                key = "FVS"
             elif tool == "p7zip":
                 has_7z = bool(
                     shutil.which("7z")
@@ -278,7 +274,6 @@ class HealthChecker:
                 "markdown": self.markdown,
                 "xdpyinfo": self.xdpyinfo,
                 "ImageMagick": self.ImageMagick,
-                "FVS": self.FVS,
                 "bubblewrap": self.bubblewrap,
                 "umu-launcher": self.umu_available,
             },

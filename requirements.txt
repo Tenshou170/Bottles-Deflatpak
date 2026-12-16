@@ -9,7 +9,6 @@ Markdown==3.11.2
 icoextract==0.3.1
 patool==4.1.0
 pathvalidate==3.3.1
-FVS==0.3.4
 orjson==3.13.0
 pycairo==1.29.2
 PyGObject==3.58.1

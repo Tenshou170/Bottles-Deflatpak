@@ -1,7 +1,7 @@
 Source: bottles-native-plus
 Section: utils
 Priority: optional
-Maintainer: Tenshou Zmeyev <tenshou170@gmail.com>
+Maintainer: Tenshou Kurosaki <tenshou170@gmail.com>
 Build-Depends: debhelper-compat (= 13),
                dh-python,
                meson,
@@ -61,6 +61,7 @@ Depends: ${python3:Depends},
          gir1.2-xdpgtk4-1.0,
          libportal1,
          libportal-gtk4-1,
+         libzstd1,
          gir1.2-gdkpixbuf-2.0,
          bubblewrap,
          umu-launcher
@@ -79,6 +80,5 @@ Description: Easily manage wine and proton prefixes (native fork)
  .
  This is a native (non-Flatpak) version of Bottles.
  .
- Note: Bottle versioning (snapshots) requires the fvs2 binary from
- https://github.com/fvs-lab/fvs2 — it is not yet packaged for Debian/Ubuntu.
- The rest of Bottles works without it.
+ Bottle snapshots use the in-tree versioning backend. The zstd library is
+ used to import older compressed snapshots.

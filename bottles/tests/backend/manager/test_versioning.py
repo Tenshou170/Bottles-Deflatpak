@@ -1,3 +1,4 @@
+import json
 from concurrent.futures import CancelledError
 from types import SimpleNamespace
 
@@ -31,30 +32,12 @@ def snapshot_config():
     )
 
 
-@pytest.fixture
-def fvs2_available(monkeypatch):
-    which = versioning_module.shutil.which
-    monkeypatch.setattr(
-        versioning_module.shutil,
-        "which",
-        lambda command: "/usr/bin/fvs2" if command == "fvs2" else which(command),
-    )
-
-
 def test_create_state_cancellation_does_not_refresh_repository(
-    tmp_path, monkeypatch, snapshot_config, fvs2_available
+    tmp_path, monkeypatch, snapshot_config
 ):
     bottle = tmp_path / "bottle"
     drive_c = bottle / "drive_c"
     drive_c.mkdir(parents=True)
-    head = bottle / ".fvs2" / "HEAD.json"
-    index = bottle / ".fvs2" / "index.json"
-    ref = bottle / ".fvs2" / "refs" / "heads" / "main"
-    head.parent.mkdir()
-    ref.parent.mkdir(parents=True)
-    head.write_text("old-head")
-    index.write_text("old-index")
-    ref.write_text("old-ref")
 
     repositories = []
 
@@ -89,16 +72,11 @@ def test_create_state_cancellation_does_not_refresh_repository(
 
     assert not result.status
     assert result.message == "cancelled"
-    assert head.read_text() == "old-head"
-    assert index.read_text() == "old-index"
-    assert ref.read_text() == "old-ref"
     assert not repositories[0].refreshed
     assert TaskManager._TASKS == {}
 
 
-def test_create_state_removes_task_after_error(
-    tmp_path, monkeypatch, snapshot_config, fvs2_available
-):
+def test_create_state_removes_task_after_error(tmp_path, monkeypatch, snapshot_config):
     bottle = tmp_path / "bottle"
     (bottle / "drive_c").mkdir(parents=True)
 
@@ -128,7 +106,7 @@ def test_create_state_removes_task_after_error(
 
 
 def test_create_state_can_cancel_initial_size_scan(
-    tmp_path, monkeypatch, snapshot_config, fvs2_available
+    tmp_path, monkeypatch, snapshot_config
 ):
     bottle = tmp_path / "bottle"
     (bottle / "drive_c").mkdir(parents=True)
@@ -159,7 +137,7 @@ def test_create_state_can_cancel_initial_size_scan(
 
 
 def test_create_state_does_not_initialize_after_cancellation(
-    tmp_path, monkeypatch, snapshot_config, fvs2_available
+    tmp_path, monkeypatch, snapshot_config
 ):
     bottle = tmp_path / "bottle"
     (bottle / "drive_c").mkdir(parents=True)
@@ -190,9 +168,7 @@ def test_create_state_does_not_initialize_after_cancellation(
     assert TaskManager._TASKS == {}
 
 
-def test_create_state_keeps_success_result(
-    tmp_path, monkeypatch, snapshot_config, fvs2_available
-):
+def test_create_state_keeps_success_result(tmp_path, monkeypatch, snapshot_config):
     bottle = tmp_path / "bottle"
     (bottle / "drive_c").mkdir(parents=True)
     refreshed = []
@@ -281,7 +257,7 @@ def test_list_states_handles_missing_bottle(tmp_path, monkeypatch, snapshot_conf
     }
 
 
-def test_list_states_handles_bottle_removed_during_recovery(
+def test_list_states_does_not_reinitialize_broken_repository(
     tmp_path, monkeypatch, snapshot_config
 ):
     bottle = tmp_path / "bottle"
@@ -292,8 +268,31 @@ def test_list_states_handles_bottle_removed_during_recovery(
     class RepoStub:
         def __init__(self, **_kwargs):
             attempts.append(True)
-            if len(attempts) == 1:
-                raise versioning_module.FVSStateNotFound
+            raise versioning_module.FVSStateNotFound
+
+    monkeypatch.setattr(
+        versioning_module.ManagerUtils,
+        "get_bottle_path",
+        lambda _config: str(bottle),
+    )
+    monkeypatch.setattr(versioning_module, "FVSRepo", RepoStub)
+
+    with pytest.raises(versioning_module.FVSStateNotFound):
+        VersioningManager(SimpleNamespace()).list_states(snapshot_config)
+
+    assert len(attempts) == 1
+    assert bottle.exists()
+
+
+def test_list_states_handles_bottle_removed_during_import(
+    tmp_path, monkeypatch, snapshot_config
+):
+    bottle = tmp_path / "bottle"
+    bottle.mkdir()
+    snapshot_config.Versioning = False
+
+    class RepoStub:
+        def __init__(self, **_kwargs):
             bottle.rmdir()
             raise FileNotFoundError
 
@@ -306,6 +305,57 @@ def test_list_states_handles_bottle_removed_during_recovery(
 
     result = VersioningManager(SimpleNamespace()).list_states(snapshot_config)
 
-    assert len(attempts) == 2
     assert not result.status
+    assert not bottle.exists()
     assert result.data["states"] == {}
+
+
+def test_list_states_surfaces_missing_legacy_block(
+    tmp_path, monkeypatch, snapshot_config
+):
+    bottle = tmp_path / "bottle"
+    meta = bottle / ".fvs2"
+    commits = meta / "commits"
+    commits.mkdir(parents=True)
+    (meta / "blocks").mkdir()
+    state_id = "e" * 64
+    (meta / "config.json").write_text(
+        json.dumps({"block_size": 4096}),
+        encoding="utf-8",
+    )
+    (commits / f"{state_id}.json").write_text(
+        json.dumps(
+            {
+                "id": state_id,
+                "time_utc": 1,
+                "message": "incomplete",
+                "block_size": 4096,
+                "files": [
+                    {
+                        "path": "drive_c/missing.bin",
+                        "mode": 0o644,
+                        "size": 1,
+                        "blocks": ["f" * 64],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    (meta / "HEAD.json").write_text(
+        json.dumps({"type": "branch", "name": "main"}),
+        encoding="utf-8",
+    )
+    refs = meta / "refs" / "heads"
+    refs.mkdir(parents=True)
+    (refs / "main").write_text(f"{state_id}\n", encoding="utf-8")
+    monkeypatch.setattr(
+        versioning_module.ManagerUtils,
+        "get_bottle_path",
+        lambda _config: str(bottle),
+    )
+
+    with pytest.raises(FileNotFoundError):
+        VersioningManager(SimpleNamespace()).list_states(snapshot_config)
+    assert not (bottle / ".bottles-snapshots").exists()
+    assert (commits / f"{state_id}.json").exists()

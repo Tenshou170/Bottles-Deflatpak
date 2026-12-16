@@ -1,5 +1,5 @@
 # Maintainer: The Bottles Developers
-# Contributor/Modifications: Tenshou Zmeyev <https://github.com/Tenshou170/bottles-native-plus>
+# Contributor/Modifications: Tenshou Kurosaki <https://github.com/Tenshou170/bottles-native-plus>
 
 pkgname=bottles-native-plus
 _pkgname=Bottles-Native-Plus
@@ -39,8 +39,8 @@ depends=(
   python-yara
   vkbasalt-cli
   bubblewrap
-  fvs2
   umu-launcher
+  zstd
   xorg-xdpyinfo
 )
 optdepends=(

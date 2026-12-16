@@ -16,7 +16,9 @@
 #
 
 from gettext import gettext as _
+
 from gi.repository import Adw, Gtk
+
 from bottles.backend.utils.threading import RunAsync
 from bottles.frontend.utils.gtk import GtkUtils
 
@@ -77,7 +79,6 @@ class VersioningManageBranchesDialog(Adw.PreferencesDialog):
         def _on_deleted(result, error):
             self.refresh_branches()
             self.versioning_view.update()
-            self.versioning_view._refresh_details_badge()
 
         RunAsync(
             task_func=self.manager.versioning_manager.delete_branch,

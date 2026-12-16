@@ -66,6 +66,7 @@ jobs:
             libgtksourceview-5-dev \
             libportal1 \
             libportal-gtk4-1 \
+            libzstd1 \
             pkg-config \
             xvfb \
             x11-utils \

@@ -23,14 +23,6 @@ from gettext import gettext as _
 from glob import glob
 from typing import Any
 
-from bottles.fvs.exceptions import (
-    FVSNothingToCommit,
-    FVSNothingToRestore,
-    FVSStateNotFound,
-    FVSStateZeroNotDeletable,
-)
-from bottles.fvs.repo import FVSRepo
-
 from bottles.backend.logger import Logger
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
@@ -38,6 +30,13 @@ from bottles.backend.state import Task, TaskManager
 from bottles.backend.utils import yaml
 from bottles.backend.utils.file import FileUtils
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.fvs.exceptions import (
+    FVSNothingToCommit,
+    FVSNothingToRestore,
+    FVSStateNotFound,
+    FVSStateZeroNotDeletable,
+)
+from bottles.fvs.repo import FVSRepo
 
 logging = Logger()
 
@@ -57,10 +56,9 @@ class VersioningManager:
     @staticmethod
     def is_initialized(config: BottleConfig):
         bottle_path = ManagerUtils.get_bottle_path(config)
-        # Check for FVS2
-        if os.path.exists(os.path.join(bottle_path, ".fvs2")):
-            return True
-        return False
+        return os.path.exists(
+            os.path.join(bottle_path, ".bottles-snapshots")
+        ) or os.path.exists(os.path.join(bottle_path, ".fvs2"))
 
     @staticmethod
     def needs_migration(config: BottleConfig):
@@ -72,7 +70,10 @@ class VersioningManager:
         """
         bottle_path = ManagerUtils.get_bottle_path(config)
 
-        # If FVS2 is already initialized, no migration needed
+        if os.path.exists(os.path.join(bottle_path, ".bottles-snapshots")):
+            return False
+
+        # FVS2 repositories are imported lazily by FVSRepo on first access.
         if os.path.exists(os.path.join(bottle_path, ".fvs2")):
             return False
 
@@ -85,42 +86,14 @@ class VersioningManager:
             return True
 
         # Fallback to config flag if any (and FVS2 is NOT there yet)
-        if config.Versioning and not os.path.exists(os.path.join(bottle_path, ".fvs2")):
-            return True
-
-        return False
-
-    @staticmethod
-    def re_initialize(config: BottleConfig):
-        bottle_path = ManagerUtils.get_bottle_path(config)
-
-        # Clean up FVS v1
-        fvs_path = os.path.join(bottle_path, ".fvs")
-        if os.path.exists(fvs_path):
-            shutil.rmtree(fvs_path)
-
-        # Clean up absolute legacy
-        states_path = os.path.join(bottle_path, "states")
-        if os.path.exists(states_path):
-            shutil.rmtree(states_path)
-
-        # Clean up FVS2 for a fresh start
-        fvs2_path = os.path.join(bottle_path, ".fvs2")
-        if os.path.exists(fvs2_path):
-            shutil.rmtree(fvs2_path)
+        return config.Versioning and not os.path.exists(
+            os.path.join(bottle_path, ".fvs2")
+        )
 
     def update_system(self, config: BottleConfig):
-        self.re_initialize(config)
         return self.manager.update_config(config, "Versioning", False)
 
     def create_state(self, config: BottleConfig, message: str = "No message"):
-        if not shutil.which("fvs2"):
-            return Result(
-                status=False,
-                message=_(
-                    "FVS2 is not installed or not in PATH. Snapshot support requires FVS2."
-                ),
-            )
         bottle_path = ManagerUtils.get_bottle_path(config)
         patterns = self.__get_patterns(config)
         task = Task(title=_("Committing state..."), cancellable=True)
@@ -219,26 +192,16 @@ class VersioningManager:
             if not os.path.isdir(bottle_path):
                 return Result(status=False, data=empty_data)
             try:
-                try:
-                    repo = FVSRepo(
-                        repo_path=bottle_path,
-                        use_compression=config.Parameters.versioning_compression,
-                    )
-                    if check_dirty:
-                        repo.check_dirty()
-                except FVSStateNotFound:
-                    logging.warning(
-                        "The FVS repository may be corrupted, trying to re-initialize it"
-                    )
-                    self.re_initialize(config)
-                    repo = FVSRepo(
-                        repo_path=bottle_path,
-                        use_compression=config.Parameters.versioning_compression,
-                    )
-                    if check_dirty:
-                        repo.check_dirty()
+                repo = FVSRepo(
+                    repo_path=bottle_path,
+                    use_compression=config.Parameters.versioning_compression,
+                )
+                if check_dirty:
+                    repo.check_dirty(self.__get_patterns(config))
             except FileNotFoundError:
-                return Result(status=False, data=empty_data)
+                if not os.path.isdir(bottle_path):
+                    return Result(status=False, data=empty_data)
+                raise
             return Result(
                 status=True,
                 message=_("States list retrieved successfully!"),
@@ -275,13 +238,6 @@ class VersioningManager:
         self, config: BottleConfig, state_id: str | int, after: callable = None
     ) -> Result:
         if not self.needs_migration(config):
-            if not shutil.which("fvs2"):
-                return Result(
-                    status=False,
-                    message=_(
-                        "FVS2 is not installed or not in PATH. Snapshot support requires FVS2."
-                    ),
-                )
             patterns = self.__get_patterns(config)
             repo = FVSRepo(
                 repo_path=ManagerUtils.get_bottle_path(config),

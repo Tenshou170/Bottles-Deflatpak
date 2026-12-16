@@ -129,6 +129,7 @@ jobs:
             libgirepository-2.0-dev \
             libgtk-4-dev \
             libgtksourceview-5-dev \
+            libzstd1 \
             pkg-config \
             xvfb \
             x11-utils \

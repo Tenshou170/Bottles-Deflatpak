@@ -1215,35 +1215,12 @@ class PreferencesView(Adw.PreferencesPage):
 
     def __toggle_versioning_compression(self, widget, state):
         """Toggle the versioning compression for current bottle"""
-
-        def update():
-            self.config = self.manager.update_config(
-                config=self.config,
-                key="versioning_compression",
-                value=state,
-                scope="Parameters",
-            ).data["config"]
-
-        def handle_response(_widget, response_id):
-            if response_id == "ok":
-                RunAsync(
-                    self.manager.versioning_manager.re_initialize, config=self.config
-                )
-            _widget.destroy()
-
-        if self.manager.versioning_manager.is_initialized(self.config):
-            dialog = Adw.MessageDialog.new(
-                self.window,
-                _("Are you sure you want to delete all snapshots?"),
-                _("This will delete all snapshots but keep your files."),
-            )
-            dialog.add_response("cancel", _("_Cancel"))
-            dialog.add_response("ok", _("_Delete"))
-            dialog.set_response_appearance("ok", Adw.ResponseAppearance.DESTRUCTIVE)
-            dialog.connect("response", handle_response)
-            dialog.present()
-        else:
-            update()
+        self.config = self.manager.update_config(
+            config=self.config,
+            key="versioning_compression",
+            value=state,
+            scope="Parameters",
+        ).data["config"]
 
     def __set_steam_runtime_switch(self, active):
         handler = self._steam_runtime_handler

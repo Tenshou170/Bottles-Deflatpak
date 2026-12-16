@@ -37,12 +37,9 @@ Requires:       xdpyinfo                %dnl # needed by the display util
 Requires:       ImageMagick             %dnl # needed for icon conversion
 Requires:       libportal
 Requires:       libportal-gtk4
+Requires:       libzstd
 Requires:       bubblewrap              %dnl # needed for native sandboxing
 Requires:       umu-launcher            %dnl # needed for UMU support
-# fvs2 is the versioning backend (Go binary). It is not yet in Fedora/RHEL
-# repositories; install it manually from https://github.com/fvs-lab/fvs2
-# Versioning will be unavailable without it but the rest of Bottles works fine.
-# Recommends: fvs2
 
 # Use `generate_requires.sh` to generate Python runtime dependencies
 # using upstream's `requirements.txt`, which is included in the tarball,
@@ -140,45 +137,45 @@ desktop-file-validate %buildroot%_datadir/applications/*.desktop
 
 
 %changelog
-* Mon Dec 14 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.12-1
+* Mon Dec 14 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 67.12-1
 - Sync with upstream 67.12
 - Rename package to bottles-native-plus
 - Keep the native bwrap sandbox and drop reintroduced Flatpak/cpak code
 - Apply bottle templates to existing bottles
 - Keep bottles with duplicate names visible
-* Sun Dec 06 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.11-1
+* Sun Dec 06 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 67.11-1
 - Sync with upstream 67.11
 - Keep the native bwrap sandbox and drop reintroduced Flatpak/cpak code
-* Wed Nov 18 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.7-1
+* Wed Nov 18 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 67.7-1
 - Sync with upstream 67.7
 - Keep the native bwrap sandbox and drop reintroduced Flatpak/cpak code
 - Fix Proton runner resolution that upstream turned into a staticmethod
 - Fix Adwaita containers for bottle details and importer views
 - Track playtime sessions in memory when the statistics database is disabled
 
-* Tue Nov 10 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.6-1
+* Tue Nov 10 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 67.6-1
 - Sync with upstream 67.6
 - Keep the native bwrap sandbox and drop reintroduced Flatpak/cpak code
 - Build from the signable tarball, not a Flatpak manifest
 
-* Wed Sep 09 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.4-1
+* Wed Sep 09 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 67.4-1
 - Sync with upstream 67.4
 - Update Soda 11.0-10 references
 - Fix Battle.net crashes and KiriKiri first-run video freezing
 
-* Mon Sep 07 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.3-1
+* Mon Sep 07 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 67.3-1
 - Sync with upstream 67.3
 - UMU and Gamescope improvements for native environment
 - Wine launch speedup and idempotency optimizations
 
-* Sat Sep 05 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.2-1
+* Sat Sep 05 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 67.2-1
 - Sync with upstream 67.2
 - Fixed Proton font links after runner updates
 - Fixed UMU dedicated sandbox host filesystem isolation
 - Fixed installer icons failing to load from hosts that reject anonymous requests
 - Pure native execution without Flatpak overhead
 
-* Wed Sep 02 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.1-1
+* Wed Sep 02 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 67.1-1
 - Sync with upstream 67.1
 - Fixed UMU runtime preparation inside dedicated sandbox
 - Added opt-in network permission for sandboxed UMU games
@@ -186,7 +183,7 @@ desktop-file-validate %buildroot%_datadir/applications/*.desktop
 - Restored program launch options argument toggle
 - Pure native execution without Flatpak overhead
 
-* Mon Aug 31 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 67.0-1
+* Mon Aug 31 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 67.0-1
 - Sync with upstream 67.0
 - Enabled Soda 11.0-7 with Adaptive Launch sessions and host OpenXR
 - Added ProtoSoda 11.0-2 with Adaptive Launch support through UMU
@@ -195,13 +192,13 @@ desktop-file-validate %buildroot%_datadir/applications/*.desktop
 - Sorted Library entries by name
 - Pure native execution for Bottles on Linux & NixOS without Flatpak overhead
 
-* Mon Aug 31 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 66.10-1
+* Mon Aug 31 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 66.10-1
 - Sync with upstream 66.10
 - Add Run dialogue command to Legacy Wine Tools
 - Fix Chrome/Chromium browser handover crash
 - Pure native execution with enhanced NixOS and driver support
 
-* Tue Jun 02 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 64.1-1
+* Tue Jun 02 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 64.1-1
 - Sync with upstream 64.1
 - Eagle malware/stealer scanner with crash-detection prompt
 - Bulk bottle component update dialog
@@ -210,17 +207,17 @@ desktop-file-validate %buildroot%_datadir/applications/*.desktop
 - winebridge update dialog on startup
 - Various upstream bugfixes
 
-* Thu Apr 02 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 63.2-1
+* Thu Apr 02 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 63.2-1
 - Sync with upstream 63.2 base
 - Deep nativization: optimized hardware discovery and native path discovery
 - Enhanced bwrap sandbox with D-Bus and theme integration
 - Prioritize native Steam installations over Flatpak
 
-* Wed Mar 25 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 63.0-1
+* Wed Mar 25 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 63.0-1
 - Sync with upstream 63.0
 - Refined native compatibility, no more Flatpak extensions logic
 - Integrated NixOS patches directly into the code
 - Robust terminal quoting and desktop entry portal support
 
-* Mon Feb 23 2026 Tenshou Zmeyev <tenshou170@gmail.com> - 62.0-1
+* Mon Feb 23 2026 Tenshou Kurosaki <tenshou170@gmail.com> - 62.0-1
 - Universal RPM package (distro-agnostic)
