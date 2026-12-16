@@ -106,6 +106,25 @@ def test_wine_command_passes_input_permission(monkeypatch, tmp_path):
     assert sandbox.share_input is True
 
 
+def test_wine_command_shares_the_identity_bridge_socket(monkeypatch, tmp_path):
+    command = object.__new__(WineCommand)
+    command.config = BottleConfig(Name="Test", Path=str(tmp_path), Runner="sys-wine")
+    socket_dir = tmp_path / "bottles-identity"
+    socket_dir.mkdir()
+    command.env = {"SODA_IDENTITY_BRIDGE_SOCKET": str(socket_dir / "id.sock")}
+    command.cwd = str(tmp_path)
+    command.runner_runtime = None
+    command.proton_script = None
+    command.steam_runtime_root = None
+
+    monkeypatch.setattr(ManagerUtils, "get_bottle_path", lambda _config: str(tmp_path))
+    monkeypatch.setattr(ManagerUtils, "get_runner_path", lambda _runner: "sys-wine")
+
+    sandbox = WineCommand._get_sandbox_manager(command)
+
+    assert str(socket_dir) in sandbox.share_paths_rw
+
+
 def test_wine_command_passes_usb_permission(monkeypatch, tmp_path):
     command = object.__new__(WineCommand)
     command.config = BottleConfig(Name="Test", Path=str(tmp_path), Runner="sys-wine")

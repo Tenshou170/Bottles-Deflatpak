@@ -90,6 +90,7 @@ from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.utils.wine import WineUtils
 from bottles.backend.wine.drives import Drives
+from bottles.backend.wine.pathing import ProgramPathResolver
 from bottles.backend.wine.prefix import PrefixError, PrefixLayout
 from bottles.backend.wine.reg import Reg
 from bottles.backend.wine.regkeys import RegKeys
@@ -1366,12 +1367,13 @@ class Manager(metaclass=Singleton):
         """
         for program_id, _program in ext_programs.items():
             found.append(_program["executable"])
-            if winepath.is_windows(_program["path"]):
-                program_folder = ManagerUtils.get_exe_parent_dir(
-                    config, _program["path"]
-                )
+            program_source = ProgramPathResolver.source_path(_program) or _program.get(
+                "path", ""
+            )
+            if winepath.is_windows(program_source):
+                program_folder = ManagerUtils.get_exe_parent_dir(config, program_source)
             else:
-                program_folder = os.path.dirname(_program["path"])
+                program_folder = os.path.dirname(program_source)
             installed_programs.append(
                 {
                     "executable": _program.get("executable"),
@@ -1380,6 +1382,8 @@ class Manager(metaclass=Singleton):
                     "environment": _program.get("environment"),
                     "name": _program.get("name"),
                     "path": _program.get("path"),
+                    "path_override": _program.get("path_override"),
+                    "path_mode": _program.get("path_mode", 0),
                     "icon": "com.usebottles.bottles-program",
                     "pre_script": _program.get("pre_script"),
                     "pre_script_args": _program.get("pre_script_args"),

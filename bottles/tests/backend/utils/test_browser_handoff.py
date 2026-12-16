@@ -408,3 +408,87 @@ def test_runtime_dos_path_rewrites_through_dosdevices(helpers_dir, tmp_path):
     assert received == [f"{drive_c}/Users/steamuser/doc.txt"]
     joined = "\n".join(lines)
     assert "status=success" in joined
+
+
+def test_runtime_callback_uri_uses_the_host_desktop_handler(helpers_dir, tmp_path):
+    """A callback scheme must go to host xdg-open, not a browser binary."""
+    ManagerUtils.ensure_browser_helpers()
+    fake_bin = tmp_path / "fakebin"
+    fake_bin.mkdir()
+    xdg_probe = fake_bin / "xdg-open"
+    xdg_probe.write_text('#!/bin/sh\nprintf "%s\\n" "$@" > "$PROBE_OUT"\n')
+    xdg_probe.chmod(xdg_probe.stat().st_mode | stat.S_IEXEC)
+    browser_probe = fake_bin / "firefox"
+    browser_probe.write_text("#!/bin/sh\nexit 42\n")
+    browser_probe.chmod(browser_probe.stat().st_mode | stat.S_IEXEC)
+
+    # The browser name is only an alias for the wrapper, so CALLER=firefox.
+    caller = tmp_path / "firefox"
+    os.symlink(helpers_dir / "xdg-open", caller)
+    env = {
+        "PATH": f"{fake_bin}:{helpers_dir}",
+        "HOME": str(tmp_path / "home"),
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+        "XDG_RUNTIME_DIR": str(tmp_path / "runtime-empty"),
+        "PROBE_OUT": str(tmp_path / "probe.txt"),
+    }
+    callback = (
+        "ms-appx-web://microsoft.aad.brokerplugin/"
+        "d3590ed6-52b3-4102-aeff-aad2292ab01c?code=abc&state=xyz"
+    )
+
+    proc = subprocess.run(
+        [str(caller), callback],
+        env=env,
+        capture_output=True,
+        timeout=20,
+    )
+
+    probe_out = tmp_path / "probe.txt"
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not probe_out.exists():
+        time.sleep(0.05)
+    assert proc.returncode == 0
+    assert probe_out.read_text().splitlines() == [callback]
+
+
+def test_runtime_unsets_host_bridge_markers_before_launch(helpers_dir, tmp_path):
+    ManagerUtils.ensure_browser_helpers()
+    fake_bin = tmp_path / "fakebin"
+    fake_bin.mkdir()
+    probe = fake_bin / "xdg-open"
+    probe.write_text(
+        '#!/bin/sh\nprintf "sandbox=%s host=%s python=%s\\n" '
+        '"${BOTTLES_SANDBOX-unset}" "${BOTTLES_HOST_ENV_VALID-unset}" '
+        '"${PYTHONPATH-unset}" > "$PROBE_OUT"\n'
+    )
+    probe.chmod(probe.stat().st_mode | stat.S_IEXEC)
+    env = {
+        "PATH": f"{fake_bin}:{helpers_dir}",
+        "HOME": str(tmp_path / "home"),
+        "XDG_STATE_HOME": str(tmp_path / "state"),
+        "XDG_RUNTIME_DIR": str(tmp_path / "runtime-empty"),
+        "WINEPREFIX": str(tmp_path / "prefix"),
+        "BOTTLES_SANDBOX": "1",
+        "BOTTLES_HOST_ENV_VALID": "1",
+        "BOTTLES_HOST_HOME": str(tmp_path / "host-home"),
+        "BOTTLES_HOST_USER": "hostuser",
+        "PYTHONPATH": "/wine/site-packages",
+        "PROBE_OUT": str(tmp_path / "probe.txt"),
+    }
+    # Not sandboxed for this check: detached launch is allowed.
+    env["BOTTLES_SANDBOX"] = "0"
+
+    proc = subprocess.run(
+        [str(helpers_dir / "xdg-open"), "https://example.com/page"],
+        env=env,
+        capture_output=True,
+        timeout=20,
+    )
+
+    probe_out = tmp_path / "probe.txt"
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline and not probe_out.exists():
+        time.sleep(0.05)
+    assert proc.returncode == 0
+    assert probe_out.read_text().strip() == ("sandbox=unset host=unset python=unset")

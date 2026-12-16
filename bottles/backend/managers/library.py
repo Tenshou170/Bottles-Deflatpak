@@ -31,6 +31,7 @@ from bottles.backend.managers.steamgriddb import SteamGridDBManager
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.utils import yaml
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.wine.pathing import ProgramPathResolver
 
 gi.require_version("GdkPixbuf", "2.0")
 # ruff: noqa: E402
@@ -134,7 +135,7 @@ class LibraryManager:
     @staticmethod
     def __get_local_covers(data: dict, config: BottleConfig):
         program = config.External_Programs.get(data["id"], {})
-        program_path = program.get("path")
+        program_path = ProgramPathResolver.source_path(program) or program.get("path")
 
         if program_path:
             executable = program_path.replace("\\", "/").rsplit("/", 1)[-1]

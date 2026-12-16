@@ -367,10 +367,19 @@ class ManagerUtils:
     @staticmethod
     def get_exe_parent_dir(config, executable_path):
         """Get parent directory of the executable."""
-        if "\\" in executable_path:
-            p = "\\".join(executable_path.split("\\")[:-1])
+        from bottles.backend.wine.winepath import WinePath
+
+        normalized = executable_path.replace("/", "\\")
+        if not WinePath.is_windows(normalized):
+            return os.path.dirname(executable_path)
+        drive = re.match(r"^([A-Za-z]):", normalized.lstrip("'\""))
+        if drive and drive.group(1).lower() == "c":
+            p = "\\".join(normalized.split("\\")[:-1])
             p = p.replace("C:\\", "\\drive_c\\").replace("\\", "/")
             return str(ManagerUtils.get_wine_prefix_path(config)) + p
+        if drive:
+            parent = "\\".join(normalized.split("\\")[:-1])
+            return WinePath(config).to_unix(parent, native=True)
         return os.path.dirname(executable_path)
 
     @staticmethod
@@ -501,8 +510,12 @@ class ManagerUtils:
         icon = "com.usebottles.bottles-program"
 
         if not skip_icon and not custom_icon:
+            from bottles.backend.wine.pathing import ProgramPathResolver
+
             icon = ManagerUtils.extract_icon(
-                config, program.get("name"), program.get("path")
+                config,
+                program.get("name"),
+                ProgramPathResolver.source_path(program) or program.get("path"),
             )
         elif custom_icon:
             icon = custom_icon
@@ -1231,16 +1244,16 @@ if [ "${BOTTLES_HOST_ENV_VALID:-0}" = "1" ]; then
     [ -n "$WAYLAND_DISPLAY" ] && export WAYLAND_DISPLAY || unset WAYLAND_DISPLAY
     XAUTHORITY="$BOTTLES_HOST_XAUTHORITY"
     [ -n "$XAUTHORITY" ] && export XAUTHORITY || unset XAUTHORITY
-    unset BOTTLES_HOST_ENV_VALID BOTTLES_HOST_HOME BOTTLES_HOST_USER
-    unset BOTTLES_HOST_USERNAME BOTTLES_HOST_LOGNAME
-    unset BOTTLES_HOST_XDG_CONFIG_HOME BOTTLES_HOST_XDG_DATA_HOME
-    unset BOTTLES_HOST_XDG_CACHE_HOME BOTTLES_HOST_XDG_STATE_HOME
-    unset BOTTLES_HOST_XDG_CONFIG_DIRS BOTTLES_HOST_XDG_DATA_DIRS
-    unset BOTTLES_HOST_XDG_RUNTIME_DIR BOTTLES_HOST_XDG_CURRENT_DESKTOP
-    unset BOTTLES_HOST_DESKTOP_SESSION BOTTLES_HOST_XDG_SESSION_TYPE
-    unset BOTTLES_HOST_DBUS_SESSION_BUS_ADDRESS BOTTLES_HOST_DISPLAY
-    unset BOTTLES_HOST_WAYLAND_DISPLAY BOTTLES_HOST_XAUTHORITY
 fi
+unset BOTTLES_HOST_ENV_VALID BOTTLES_HOST_HOME BOTTLES_HOST_USER
+unset BOTTLES_HOST_USERNAME BOTTLES_HOST_LOGNAME
+unset BOTTLES_HOST_XDG_CONFIG_HOME BOTTLES_HOST_XDG_DATA_HOME
+unset BOTTLES_HOST_XDG_CACHE_HOME BOTTLES_HOST_XDG_STATE_HOME
+unset BOTTLES_HOST_XDG_CONFIG_DIRS BOTTLES_HOST_XDG_DATA_DIRS
+unset BOTTLES_HOST_XDG_RUNTIME_DIR BOTTLES_HOST_XDG_CURRENT_DESKTOP
+unset BOTTLES_HOST_DESKTOP_SESSION BOTTLES_HOST_XDG_SESSION_TYPE
+unset BOTTLES_HOST_DBUS_SESSION_BUS_ADDRESS BOTTLES_HOST_DISPLAY
+unset BOTTLES_HOST_WAYLAND_DISPLAY BOTTLES_HOST_XAUTHORITY
 
 # ---------------------------------------------------------------- logging
 HANDOFF_LOG="${XDG_STATE_HOME:-$HOME/.local/state}/bottles/browser-handoff.log"
@@ -1279,6 +1292,8 @@ unset FEX_APP_CONFIG FEX_APP_CONFIG_LOCATION
 unset GST_PLUGIN_PATH GST_PLUGIN_SYSTEM_PATH
 unset GAMEMODERUN GAMEMODEAUTO MANGOHUD MANGOHUD_CONFIG
 unset ENABLE_VKBASALT OBS_VKCAPTURE
+unset PYTHONPATH PYTHONHOME PERL5LIB RUBYLIB NODE_PATH
+unset BOTTLES_SANDBOX
 
 # Restore host identity: Wine spoofs USER/USERNAME (steamuser for Proton),
 # which breaks D-Bus services that key off the user.
@@ -1386,15 +1401,30 @@ for arg in "$@"; do
     fi
 done
 
+# Callback schemes return the browser to the program that started a login
+# (bottles: and the Microsoft identity callback). They must reach the host
+# desktop handler, never a browser binary.
 TARGET_URI=""
+CALLBACK_URI=0
 for arg in "$@"; do
     case "$arg" in
-        [A-Za-z][A-Za-z0-9+.-]*://*|mailto:*|tel:*|magnet:*)
+        [Mm][Ss]-[Aa][Pp][Pp][Xx]-[Ww][Ee][Bb]:*|[Bb][Oo][Tt][Tt][Ll][Ee][Ss]:*)
             TARGET_URI="$arg"
+            CALLBACK_URI=1
             break
             ;;
     esac
 done
+if [ -z "$TARGET_URI" ]; then
+    for arg in "$@"; do
+        case "$arg" in
+            [A-Za-z][A-Za-z0-9+.-]*://*|mailto:*|tel:*|magnet:*)
+                TARGET_URI="$arg"
+                break
+                ;;
+        esac
+    done
+fi
 
 # ------------------------------------------------------------ host lookup
 SELF_DIR="$(CDPATH= cd -- "$SELF_ARG_DIR" && pwd)"
@@ -1442,24 +1472,28 @@ HOST_XDG_OPEN="$(find_host_xdg_open)"
 # browser invoked by name: prefer the real host binary, and fall back to
 # xdg-open (MIME default) when that browser is not installed on the host.
 TARGET_CMD=""
-case "$CALLER" in
-    xdg-open|gio|gnome-open|kde-open|kde-open5|kfmclient|winebrowser)
-        TARGET_CMD="$HOST_XDG_OPEN"
-        ;;
-    *)
-        IFS=':'
-        for p in $CLEAN_PATH; do
-            # -ef: skip aliases that point back at this wrapper (the helpers
-            # dir is on PATH and symlinks every browser name to it)
-            if [ -x "$p/$CALLER" ] && ! [ "$p/$CALLER" -ef "$0" ]; then
-                TARGET_CMD="$p/$CALLER"
-                break
-            fi
-        done
-        unset IFS
-        [ -z "$TARGET_CMD" ] && TARGET_CMD="$HOST_XDG_OPEN"
-        ;;
-esac
+if [ "$CALLBACK_URI" = "1" ]; then
+    TARGET_CMD="$HOST_XDG_OPEN"
+else
+    case "$CALLER" in
+        xdg-open|gio|gnome-open|kde-open|kde-open5|kfmclient|winebrowser)
+            TARGET_CMD="$HOST_XDG_OPEN"
+            ;;
+        *)
+            IFS=':'
+            for p in $CLEAN_PATH; do
+                # -ef: skip aliases that point back at this wrapper (the helpers
+                # dir is on PATH and symlinks every browser name to it)
+                if [ -x "$p/$CALLER" ] && ! [ "$p/$CALLER" -ef "$0" ]; then
+                    TARGET_CMD="$p/$CALLER"
+                    break
+                fi
+            done
+            unset IFS
+            [ -z "$TARGET_CMD" ] && TARGET_CMD="$HOST_XDG_OPEN"
+            ;;
+    esac
+fi
 
 # --------------------------------------------------------------- strategy 1
 # FreeDesktop OpenURI portal: fully decouples the browser from this process
