@@ -25,6 +25,7 @@ from gi.repository import Adw, Gio, GLib, GObject, Gtk, Pango
 from pathvalidate import sanitize_filename
 
 from bottles.backend.models.config import BottleConfig
+from bottles.backend.globals import sandbox_available
 from bottles.backend.models.result import Result
 from bottles.backend.state import Task, TaskManager
 from bottles.backend.utils.threading import RunAsync
@@ -101,6 +102,11 @@ class BottlesNewBottleDialog(Adw.Dialog):
         self.switch_gaming_settings.set_active(
             not self.window.settings.get_boolean("hide-gaming-settings")
         )
+        if not sandbox_available:
+            self.switch_sandbox.set_sensitive(False)
+            self.switch_sandbox.set_subtitle(
+                _("This feature is unavailable on your system.")
+            )
         self.new_bottle_config = BottleConfig()
         self.env_recipe_path = None
         self.custom_path = ""

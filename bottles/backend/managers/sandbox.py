@@ -25,6 +25,10 @@ from typing import List, Optional
 from bottles.backend.globals import sandbox_available
 
 
+class SandboxUnavailableError(OSError):
+    """A requested sandbox cannot be started on this system."""
+
+
 class SandboxManager:
     """
     Native bubblewrap sandbox manager for Bottles-Deflatpak.
@@ -59,6 +63,7 @@ class SandboxManager:
         share_usb: bool = False,
         share_hidraw: bool = False,
         track_prefix: Optional[str] = None,
+        require_bwrap: bool = False,
     ):
         self.envs = envs or {}
         self.chdir = chdir
@@ -75,6 +80,7 @@ class SandboxManager:
         self.share_usb = share_usb
         self.share_hidraw = share_hidraw
         self.track_prefix = track_prefix
+        self.require_bwrap = require_bwrap
         self.__uid = str(os.environ.get("UID", os.getuid()))
         self.__xdg_runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
 
@@ -337,11 +343,19 @@ class SandboxManager:
 
     def get_cmd_list(self, cmd: str) -> List[str]:
         """Return the full argv list for this sandboxed command."""
+        self.ensure_available()
         if sandbox_available:
             args = self.__get_bwrap_args()
             args.extend(["/bin/sh", "-c", cmd])
             return args
         return ["/bin/sh", "-c", cmd]
+
+    def ensure_available(self) -> None:
+        if self.require_bwrap and not sandbox_available:
+            raise SandboxUnavailableError(
+                "Bubblewrap is required for this dedicated sandbox but is not "
+                "available. Install bubblewrap or disable the dedicated sandbox."
+            )
 
     def get_cmd(self, cmd: str) -> str:
         """Return the full command as a shell-safe string."""

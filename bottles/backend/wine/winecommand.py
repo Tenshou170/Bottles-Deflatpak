@@ -19,7 +19,7 @@ from bottles.backend.globals import (
 from bottles.backend.identity import start_identity_bridge
 from bottles.backend.logger import Logger
 from bottles.backend.managers.runtime import RuntimeManager
-from bottles.backend.managers.sandbox import SandboxManager
+from bottles.backend.managers.sandbox import SandboxManager, SandboxUnavailableError
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 from bottles.backend.utils.display import DisplayUtils
@@ -990,6 +990,7 @@ class WineCommand:
                     share_display=False,
                     share_sound=False,
                     share_gpu=False,
+                    require_bwrap=True,
                 )
             SteamUtils.prepare_proton_fsr4(
                 proton_path,
@@ -1504,6 +1505,7 @@ raise SystemExit(status if status >= 0 else 128 - status)
             share_input=self.config.Sandbox.share_input or hidraw_selected,
             share_usb=self.config.Sandbox.share_usb or hidraw_selected,
             share_hidraw=hidraw_selected,
+            require_bwrap=True,
         )
 
     def run(self) -> Result[Optional[str]]:
@@ -1537,9 +1539,13 @@ raise SystemExit(status if status >= 0 else 128 - status)
         # run command in external terminal if terminal is True
         if self.terminal:
             if sandbox:
+                try:
+                    sandbox_command = sandbox.get_cmd(self.command)
+                except SandboxUnavailableError as error:
+                    return Result(False, message=str(error))
                 return Result(
                     status=TerminalUtils().execute(
-                        sandbox.get_cmd(self.command), self.env, self.colors, self.cwd
+                        sandbox_command, self.env, self.colors, self.cwd
                     )
                 )
             else:
@@ -1554,7 +1560,10 @@ raise SystemExit(status if status >= 0 else 128 - status)
         # stdout_data's type is `bytes`
         proc: subprocess.Popen[bytes]
         if sandbox:
-            proc = sandbox.run(self.command)
+            try:
+                proc = sandbox.run(self.command)
+            except SandboxUnavailableError as error:
+                return Result(False, message=str(error))
         else:
             try:
                 proc = subprocess.Popen(

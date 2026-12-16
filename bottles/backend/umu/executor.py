@@ -14,7 +14,10 @@ from pathlib import Path
 from uuid import UUID
 
 from bottles.backend.globals import Paths
-from bottles.backend.managers.sandbox import SandboxManager
+from bottles.backend.managers.sandbox import (
+    SandboxManager,
+    SandboxUnavailableError,
+)
 from bottles.backend.umu.models import UmuGame
 from bottles.backend.umu.processes import prefix_has_process
 from bottles.backend.umu.proton import UmuProtonCatalog
@@ -425,6 +428,10 @@ class UmuExecutor:
     def _start(self, game: UmuGame, command: UmuCommand) -> subprocess.Popen[str]:
         sandbox = self._sandbox_manager(game, command) if game.sandbox else None
         if sandbox is not None:
+            try:
+                sandbox.ensure_available()
+            except SandboxUnavailableError as error:
+                raise UmuProcessError(str(error)) from error
             self._ensure_sandbox_runtime(command)
         with self._process_lock:
             running = self._processes.get(game.id)
@@ -513,6 +520,7 @@ class UmuExecutor:
             share_net=game.share_net,
             share_host_ro=False,
             share_input=True,
+            require_bwrap=True,
         )
 
     def run(self, game: UmuGame) -> subprocess.Popen[str]:

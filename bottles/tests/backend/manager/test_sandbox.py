@@ -4,10 +4,20 @@ import pytest
 import subprocess
 
 from bottles.backend.managers import sandbox as sandbox_module
-from bottles.backend.managers.sandbox import SandboxManager
+from bottles.backend.managers.sandbox import (
+    SandboxManager,
+    SandboxUnavailableError,
+)
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.wine.winecommand import WineCommand
+
+
+def _has_call(args, *call):
+    return any(
+        args[index : index + len(call)] == list(call)
+        for index in range(len(args) - len(call) + 1)
+    )
 
 
 def test_bwrap_input_devices_are_opt_in(monkeypatch):
@@ -48,6 +58,38 @@ def test_bwrap_includes_dev_shm_and_pts(monkeypatch):
     assert "--dev-bind-try /dev/pts /dev/pts" in command
 
 
+def test_required_sandbox_fails_closed_without_bubblewrap(monkeypatch):
+    monkeypatch.setattr(sandbox_module, "sandbox_available", False)
+    sandbox = SandboxManager(require_bwrap=True)
+
+    with pytest.raises(SandboxUnavailableError, match="Install bubblewrap"):
+        sandbox.get_cmd_list("true")
+
+
+def test_optional_sandbox_keeps_host_fallback_without_bubblewrap(monkeypatch):
+    monkeypatch.setattr(sandbox_module, "sandbox_available", False)
+
+    assert SandboxManager().get_cmd_list("true") == ["/bin/sh", "-c", "true"]
+
+
+def test_sandboxed_wine_command_reports_missing_bubblewrap(monkeypatch, tmp_path):
+    monkeypatch.setattr(sandbox_module, "sandbox_available", False)
+    command = object.__new__(WineCommand)
+    command.config = BottleConfig(Name="Test", Path=str(tmp_path), Runner="sys-wine")
+    command.config.Parameters.sandbox = True
+    command.runner = "wine"
+    command.env = {}
+    command.command = "wine true"
+    command.terminal = False
+    command.sandbox_override = None
+    command._get_sandbox_manager = lambda: SandboxManager(require_bwrap=True)
+
+    result = command.run()
+
+    assert result.status is False
+    assert "Install bubblewrap" in result.message
+
+
 def test_bwrap_forwards_desktop_environment(monkeypatch):
     monkeypatch.setenv("XDG_CURRENT_DESKTOP", "GNOME")
     monkeypatch.setenv("DESKTOP_SESSION", "gnome")
@@ -65,6 +107,150 @@ def test_bwrap_shared_user_namespace_omits_user_flag(monkeypatch):
     command = SandboxManager(share_user=True).get_cmd("true")
 
     assert "--unshare-user" not in command
+
+
+def test_network_permission_controls_namespace_and_resolver(monkeypatch):
+    monkeypatch.setattr(
+        sandbox_module.os.path,
+        "exists",
+        lambda path: path == "/etc/resolv.conf",
+    )
+    monkeypatch.setattr(sandbox_module.os.path, "isdir", lambda _path: False)
+
+    for share_net in (False, True):
+        args = SandboxManager(
+            share_net=share_net,
+            share_host_ro=False,
+        ).get_cmd_list("true")
+
+        assert ("--share-net" if share_net else "--unshare-net") in args
+        assert (
+            _has_call(args, "--ro-bind", "/etc/resolv.conf", "/etc/resolv.conf")
+            is share_net
+        )
+
+
+def test_host_and_custom_path_binds_follow_permissions(monkeypatch, tmp_path):
+    home = tmp_path / "home"
+    read_only = tmp_path / "read-only"
+    read_write = tmp_path / "read-write"
+    missing = tmp_path / "missing"
+    existing = {"/etc", str(home), str(read_only), str(read_write)}
+    monkeypatch.setattr(sandbox_module.os.path, "exists", lambda path: path in existing)
+    monkeypatch.setattr(sandbox_module.os.path, "isdir", lambda _path: False)
+    monkeypatch.setattr(
+        sandbox_module.os.path,
+        "expanduser",
+        lambda path: str(home) if path == "~" else path,
+    )
+
+    args = SandboxManager(
+        share_user=True,
+        share_host_ro=False,
+        share_paths_ro=[str(read_only), str(missing)],
+        share_paths_rw=[str(read_write)],
+        share_display=False,
+        share_sound=False,
+        share_gpu=False,
+    ).get_cmd_list("true")
+
+    assert _has_call(args, "--bind", str(home), str(home))
+    assert not _has_call(args, "--ro-bind-try", "/etc", "/etc")
+    assert _has_call(args, "--ro-bind", str(read_only), str(read_only))
+    assert _has_call(args, "--bind", str(read_write), str(read_write))
+    assert str(missing) not in args
+
+
+def test_display_and_audio_mounts_follow_permissions(monkeypatch, tmp_path):
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    (runtime / "bus").touch()
+    (runtime / "doc").mkdir()
+    (runtime / "wayland-test").touch()
+    (runtime / "pulse").mkdir()
+    (runtime / "pipewire-0").touch()
+    xauthority = tmp_path / "Xauthority"
+    xauthority.touch()
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.setenv("DISPLAY", ":88.0")
+    monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-test")
+    monkeypatch.setenv("XAUTHORITY", str(xauthority))
+    monkeypatch.setenv("PULSE_SERVER", f"unix:{runtime / 'pulse'}")
+    monkeypatch.setattr(
+        sandbox_module.os.path, "isdir", lambda path: path == str(runtime)
+    )
+
+    display_args = SandboxManager(
+        share_display=True,
+        share_sound=False,
+        share_gpu=False,
+    ).get_cmd_list("true")
+    sound_args = SandboxManager(
+        share_display=False,
+        share_sound=True,
+        share_gpu=False,
+    ).get_cmd_list("true")
+
+    assert _has_call(display_args, "--setenv", "DISPLAY", ":88.0")
+    assert _has_call(
+        display_args,
+        "--bind",
+        str(runtime / "wayland-test"),
+        str(runtime / "wayland-test"),
+    )
+    assert _has_call(
+        display_args,
+        "--ro-bind",
+        str(xauthority),
+        str(xauthority),
+    )
+    assert not _has_call(
+        display_args,
+        "--bind",
+        str(runtime / "pulse"),
+        str(runtime / "pulse"),
+    )
+    assert not _has_call(
+        display_args,
+        "--bind",
+        str(runtime / "pipewire-0"),
+        str(runtime / "pipewire-0"),
+    )
+
+    assert not _has_call(sound_args, "--setenv", "DISPLAY", ":88.0")
+    assert _has_call(
+        sound_args,
+        "--bind",
+        str(runtime / "pulse"),
+        str(runtime / "pulse"),
+    )
+    assert _has_call(
+        sound_args,
+        "--bind",
+        str(runtime / "pipewire-0"),
+        str(runtime / "pipewire-0"),
+    )
+
+
+def test_gpu_mounts_are_opt_in(monkeypatch):
+    gpu_paths = {"/dev/dri", "/usr/share/vulkan"}
+    monkeypatch.setattr(
+        sandbox_module.os.path,
+        "exists",
+        lambda path: path in gpu_paths,
+    )
+    monkeypatch.setattr(sandbox_module.os.path, "isdir", lambda _path: False)
+
+    shared = SandboxManager(share_gpu=True).get_cmd_list("true")
+    restricted = SandboxManager(share_gpu=False).get_cmd_list("true")
+
+    assert _has_call(shared, "--dev-bind", "/dev/dri", "/dev/dri")
+    assert _has_call(shared, "--ro-bind", "/usr/share/vulkan", "/usr/share/vulkan")
+    assert not _has_call(restricted, "--dev-bind", "/dev/dri", "/dev/dri")
+    assert not _has_call(
+        restricted, "--ro-bind", "/usr/share/vulkan", "/usr/share/vulkan"
+    )
 
 
 def test_input_devices_are_opt_in():

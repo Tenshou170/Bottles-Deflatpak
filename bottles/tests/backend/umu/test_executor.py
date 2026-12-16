@@ -17,6 +17,7 @@ from bottles.backend.umu import (
     UmuWinetricksError,
 )
 from bottles.backend.umu import executor as executor_module
+from bottles.backend.managers import sandbox as sandbox_module
 
 
 def _game(repository, tmp_path, environment=None, sandbox=False, share_net=False):
@@ -423,6 +424,24 @@ def test_run_uses_dedicated_sandbox_when_enabled(monkeypatch, tmp_path):
     assert "'$(touch ignored)'" in argv
     assert kwargs["shell"] is True
     assert kwargs["start_new_session"] is True
+
+
+def test_dedicated_sandbox_refuses_to_launch_without_bubblewrap(monkeypatch, tmp_path):
+    repository = UmuGameRepository(tmp_path / "umu")
+    game_folder = tmp_path / "Game Files"
+    game_folder.mkdir()
+    proton = _installed_proton(tmp_path)
+    game = replace(_game(repository, tmp_path, sandbox=True), proton=str(proton))
+    executor = _executor(repository, tmp_path)
+    executor.proton_resolver = lambda _value: str(proton)
+    runtime_commands = []
+    executor._ensure_sandbox_runtime = runtime_commands.append
+    monkeypatch.setattr(sandbox_module, "sandbox_available", False)
+
+    with pytest.raises(UmuProcessError, match="Install bubblewrap"):
+        executor.run(game)
+
+    assert runtime_commands == []
 
 
 def test_dedicated_sandbox_launches_the_wrapper(monkeypatch, tmp_path):

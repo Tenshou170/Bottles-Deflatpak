@@ -135,6 +135,7 @@ class PreferencesView(Adw.PreferencesPage):
     switch_runtime = Gtk.Template.Child()
     switch_steam_runtime = Gtk.Template.Child()
     switch_sandbox = Gtk.Template.Child()
+    row_sandbox = Gtk.Template.Child()
     switch_versioning_compression = Gtk.Template.Child()
     switch_auto_versioning = Gtk.Template.Child()
     switch_versioning_patterns = Gtk.Template.Child()
@@ -254,8 +255,10 @@ class PreferencesView(Adw.PreferencesPage):
 
         if not sandbox_available:
             self.switch_sandbox.set_tooltip_text(_not_available)
-            self.switch_sandbox.set_sensitive(False)
+            self.switch_sandbox.set_sensitive(self.config.Parameters.sandbox)
+            self.row_sandbox.set_subtitle(_not_available)
             self.btn_manage_sandbox.set_tooltip_text(_not_available)
+            self.btn_manage_sandbox.set_sensitive(False)
 
         is_nvidia_gpu = GPUUtils.is_gpu(GPUVendors.NVIDIA)
         if is_nvidia_gpu and not hdr_wsi_available:
@@ -319,7 +322,7 @@ class PreferencesView(Adw.PreferencesPage):
         )
         self.switch_gamemode.connect("state-set", self.__toggle_feature_cb, "gamemode")
         self.switch_gamescope.connect("state-set", self.__toggle_gamescope)
-        self.switch_sandbox.connect("state-set", self.__toggle_feature_cb, "sandbox")
+        self.switch_sandbox.connect("state-set", self.__toggle_sandbox)
         self.switch_discrete.connect(
             "state-set", self.__toggle_feature_cb, "discrete_gpu"
         )
@@ -709,7 +712,7 @@ class PreferencesView(Adw.PreferencesPage):
         self.switch_adaptive_launch.handler_block_by_func(self.__toggle_feature_cb)
         self.switch_eagle_tracing.handler_block_by_func(self.__toggle_feature_cb)
         self.switch_gamescope.handler_block_by_func(self.__toggle_gamescope)
-        self.switch_sandbox.handler_block_by_func(self.__toggle_feature_cb)
+        self.switch_sandbox.handler_block_by_func(self.__toggle_sandbox)
         self.switch_discrete.handler_block_by_func(self.__toggle_feature_cb)
         self.switch_versioning_compression.handler_block_by_func(
             self.__toggle_versioning_compression
@@ -1065,6 +1068,14 @@ class PreferencesView(Adw.PreferencesPage):
         self.__toggle_feature(state=state, key=key)
         if key == "eagle_tracing":
             self.__update_adaptive_launch_support()
+
+    def __toggle_sandbox(self, widget: Gtk.Widget, state: bool) -> bool:
+        if state and not sandbox_available:
+            return True
+        self.__toggle_feature(state=state, key="sandbox")
+        if not state and not sandbox_available:
+            widget.set_sensitive(False)
+        return False
 
     def __toggle_wayland(self, _widget: Gtk.Widget, state: bool) -> None:
         self.__toggle_feature(state=state, key="wayland")
