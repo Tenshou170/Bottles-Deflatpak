@@ -102,7 +102,9 @@ class CLI:
             "info", help="Show information about Bottles"
         )
         info_parser.add_argument(
-            "type", choices=["bottles-path", "health-check"], help="Type of information"
+            "type",
+            choices=["bottles-path", "health-check", "sandbox-test"],
+            help="Type of information",
         )
 
         list_parser = subparsers.add_parser("list", help="List entities")
@@ -303,6 +305,25 @@ class CLI:
             "-i", "--input", help="Command to execute", required=True
         )
 
+        versioning_parser = subparsers.add_parser(
+            "versioning", help="Manage bottle snapshots"
+        )
+        versioning_parser.add_argument(
+            "action", choices=["list", "create", "restore", "prune"]
+        )
+        versioning_parser.add_argument(
+            "-b", "--bottle", help="Bottle name", required=True
+        )
+        versioning_parser.add_argument(
+            "-m", "--message", default="CLI snapshot", help="Snapshot message"
+        )
+        versioning_parser.add_argument("--state", help="State id or prefix to restore")
+        versioning_parser.add_argument(
+            "--keep-last",
+            type=int,
+            help="Keep only the newest N states during prune",
+        )
+
         umu_parser = subparsers.add_parser("umu", help="Manage UMU games")
         umu_parser.add_argument(
             "action",
@@ -395,6 +416,9 @@ class CLI:
         # STANDALONE parser
         elif self.args.command == "standalone":
             self.generate_standalone()
+
+        elif self.args.command == "versioning":
+            self.manage_versioning()
 
         elif self.args.command == "umu":
             self.manage_umu()
@@ -573,6 +597,98 @@ class CLI:
                 sys.stdout.write(json.dumps(hc.get_results()) + "\n")
                 exit(0)
             sys.stdout.write(hc.get_results(plain=True))
+        elif _type == "sandbox-test":
+            self.test_sandbox()
+
+    def test_sandbox(self):
+        from bottles.backend.managers.sandbox import (
+            SandboxManager,
+            SandboxUnavailableError,
+        )
+
+        try:
+            sandbox = SandboxManager(
+                share_display=False,
+                share_sound=False,
+                share_gpu=False,
+                share_host_ro=False,
+                require_bwrap=True,
+            )
+            argv = sandbox.get_cmd_list("true")
+            proc = subprocess.run(
+                argv,
+                capture_output=True,
+                text=True,
+                timeout=10,
+                check=False,
+            )
+            available = proc.returncode == 0
+            detail = (
+                "Bubblewrap sandbox probe succeeded."
+                if available
+                else (
+                    proc.stderr.strip()
+                    or f"bubblewrap exited with status {proc.returncode}."
+                )
+            )
+        except SandboxUnavailableError as error:
+            available = False
+            detail = str(error)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            available = False
+            detail = f"Bubblewrap sandbox probe failed: {error}"
+        if self.args.json:
+            sys.stdout.write(
+                json.dumps({"available": available, "detail": detail}) + "\n"
+            )
+        else:
+            sys.stdout.write(f"{'OK' if available else 'FAILED'}: {detail}\n")
+        raise SystemExit(0 if available else 1)
+
+    def manage_versioning(self):
+        mng = Manager(g_settings=self.settings, is_cli=True)
+        mng.check_bottles()
+        name = self.args.bottle
+        if name not in mng.local_bottles:
+            sys.stderr.write(f"Bottle {name} not found\n")
+            raise SystemExit(1)
+        bottle = mng.local_bottles[name]
+        vm = mng.versioning_manager
+        action = self.args.action
+        if action == "list":
+            res = vm.list_states(bottle, check_dirty=True)
+            data = res.data if getattr(res, "data", None) else {}
+            if self.args.json:
+                sys.stdout.write(json.dumps(data) + "\n")
+                return
+            if not getattr(res, "status", False):
+                sys.stderr.write(f"{res.message}\n")
+                raise SystemExit(1)
+            if data.get("active_branch"):
+                sys.stdout.write(f"branch: {data['active_branch']}\n")
+            active = data.get("state_id") or ""
+            for state_id, info in data.get("states", {}).items():
+                marker = "*" if state_id == active else " "
+                sys.stdout.write(
+                    f"{marker} {state_id} {info.get('timestamp', '')} {info.get('message', '')}\n"
+                )
+            return
+        if action == "create":
+            res = vm.create_state(bottle, message=self.args.message)
+        elif action == "restore":
+            if not self.args.state:
+                sys.stderr.write("--state is required for restore\n")
+                raise SystemExit(1)
+            res = vm.set_state(bottle, self.args.state)
+        else:
+            res = vm.prune_states(bottle, keep_last=self.args.keep_last)
+        if not res.status:
+            sys.stderr.write(f"{res.message}\n")
+            raise SystemExit(1)
+        if self.args.json:
+            sys.stdout.write(json.dumps(res.data or {}) + "\n")
+        else:
+            sys.stdout.write(f"{res.message}\n")
 
     # endregion
 
