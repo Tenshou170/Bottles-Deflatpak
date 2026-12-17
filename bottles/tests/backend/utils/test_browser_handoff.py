@@ -60,6 +60,21 @@ def test_wrapper_respects_bottles_sandbox_flag():
     assert "BOTTLES_SANDBOX" in content
 
 
+def test_desktop_file_registers_every_callback_scheme():
+    desktop = (
+        Path(__file__).resolve().parents[4]
+        / "data"
+        / ("com.usebottles.bottles.desktop.in.in")
+    )
+    mime_line = next(
+        line
+        for line in desktop.read_text().splitlines()
+        if line.startswith("MimeType=")
+    )
+    for scheme in handoff.CALLBACK_SCHEMES:
+        assert f"x-scheme-handler/{scheme};" in mime_line
+
+
 # --------------------------------------------------------------- deployment
 
 

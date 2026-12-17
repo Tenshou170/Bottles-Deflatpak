@@ -23,7 +23,9 @@ import gi
 gi.require_version("Adw", "1")
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk
+
+from bottles.backend.utils import handoff  # noqa: E402
 
 from bottles.backend.identity import (
     IdentityBridgeServer,
@@ -169,9 +171,7 @@ class IdentityBridgeApplication(Adw.Application):
         self.button.set_label(_("Cancel"))
         self._present_window()
         if uri:
-            Gio.AppInfo.launch_default_for_uri_async(
-                uri, None, None, self._browser_opened, None
-            )
+            handoff.open_uri_on_host_async(uri, self._browser_opened)
         return GLib.SOURCE_REMOVE
 
     def _present_window(self, startup_id=None):
@@ -190,15 +190,9 @@ class IdentityBridgeApplication(Adw.Application):
         if not self.authorization_uri:
             return
         self.open_button.set_sensitive(False)
-        Gio.AppInfo.launch_default_for_uri_async(
-            self.authorization_uri, None, None, self._browser_opened, None
-        )
+        handoff.open_uri_on_host_async(self.authorization_uri, self._browser_opened)
 
-    def _browser_opened(self, _source, result, _data):
-        try:
-            opened = Gio.AppInfo.launch_default_for_uri_finish(result)
-        except GLib.Error:
-            opened = False
+    def _browser_opened(self, opened):
         if self.open_button:
             self.open_button.set_sensitive(True)
         if not opened and self.status:

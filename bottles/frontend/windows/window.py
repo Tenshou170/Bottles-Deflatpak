@@ -21,13 +21,6 @@ from gettext import gettext as _
 
 from gi.repository import Adw, Gdk, Gio, GLib, Gtk
 
-# Optional XDG Desktop Portal support — used for open_uri on desktops that provide it.
-try:
-    from gi.repository import Xdp, XdpGtk4
-except (ImportError, ValueError):
-    Xdp = None
-    XdpGtk4 = None
-
 from bottles.backend.globals import Paths
 from bottles.backend.health import HealthChecker
 from bottles.backend.logger import Logger
@@ -38,6 +31,7 @@ from bottles.backend.managers.manager import Manager
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 from bottles.backend.state import Notification, SignalManager, Signals
+from bottles.backend.utils import handoff
 from bottles.backend.umu import UmuRepositoryError
 from bottles.backend.utils.connection import ConnectionUtils
 from bottles.backend.utils.threading import RunAsync
@@ -180,7 +174,7 @@ class BottlesWindow(Adw.ApplicationWindow):
         )
 
     def __open_donation_page(self, *_args):
-        Gio.AppInfo.launch_default_for_uri("https://usebottles.com/funding/", None)
+        handoff.open_uri_on_host("https://usebottles.com/funding/", None)
 
     @Gtk.Template.Callback()
     def on_close_request(self, *args):
@@ -204,14 +198,8 @@ class BottlesWindow(Adw.ApplicationWindow):
         """handle backend show_uri request"""
         uri: str = res.data
         # Prefer the XDG Desktop Portal when available (works on GNOME, KDE, etc.)
-        if Xdp is not None and XdpGtk4 is not None:
-            try:
-                portal = Xdp.Portal()
-                parent = XdpGtk4.parent_new_gtk(self)
-                portal.open_uri(parent, uri, Xdp.OpenUriFlags.NONE, None, None)
-                return
-            except Exception:
-                pass
+        if handoff.open_uri_with_portal(self, uri):
+            return
         Gtk.show_uri(self, uri, Gdk.CURRENT_TIME)
 
     @GtkUtils.run_in_main_loop
@@ -709,4 +697,4 @@ class BottlesWindow(Adw.ApplicationWindow):
 
     @staticmethod
     def open_url(widget, url):
-        Gio.AppInfo.launch_default_for_uri(url, None)
+        handoff.open_uri_on_host(url, None)

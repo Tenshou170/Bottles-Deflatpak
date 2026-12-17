@@ -17,8 +17,9 @@
 
 from gettext import gettext as _
 
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gtk
 
+from bottles.backend.utils import handoff
 from bottles.frontend.windows.generic import SourceDialog
 from bottles.frontend.windows.installer import InstallerDialog
 
@@ -99,9 +100,7 @@ class InstallerEntry(Adw.ActionRow):
 
     @staticmethod
     def __open_bug_report(widget):
-        Gio.AppInfo.launch_default_for_uri(
-            "https://github.com/bottlesdevs/programs/issues", None
-        )
+        handoff.open_uri_on_host("https://github.com/bottlesdevs/programs/issues", None)
 
     def __execute_installer(self, widget):
         InstallerDialog(self.window, self.config, self.installer).present()

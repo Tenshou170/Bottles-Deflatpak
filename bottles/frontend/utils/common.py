@@ -16,7 +16,7 @@
 #
 
 
-from gi.repository import Gio
+from bottles.backend.utils import handoff
 
 
 def format_runner_name(runner: str) -> str:
@@ -37,4 +37,4 @@ def get_runner_icon_name(runner: str) -> str | None:
 
 
 def open_doc_url(widget, page):
-    Gio.AppInfo.launch_default_for_uri(f"https://docs.usebottles.com/{page}", None)
+    handoff.open_uri_on_host(f"https://docs.usebottles.com/{page}")

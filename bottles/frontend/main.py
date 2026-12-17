@@ -41,6 +41,7 @@ gi.require_version("XdpGtk4", "1.0")
 from gi.repository import Adw, Gdk, Gio, GLib, GObject, Gtk  # type: ignore
 
 from bottles.backend.identity import CALLBACK_SCHEME, forward_identity_callback
+from bottles.backend.utils import handoff
 from bottles.frontend.utils.gtk import FontScaleManager
 from bottles.frontend.windows.window import BottlesWindow
 
@@ -372,7 +373,7 @@ class Bottles(Adw.Application):
         logging.info(
             _("[Help] request received."),
         )
-        Gio.AppInfo.launch_default_for_uri("https://docs.usebottles.com", None)
+        handoff.open_uri_on_host("https://docs.usebottles.com", None)
 
     def __refresh(self, action=None, param=None):
         """

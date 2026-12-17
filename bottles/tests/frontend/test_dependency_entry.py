@@ -106,7 +106,7 @@ def test_dependency_row_activates_batch_selection():
 
 def test_dependency_report_button_opens_dependency_tracker(monkeypatch):
     opened = []
-    monkeypatch.setattr("webbrowser.open", opened.append)
+    monkeypatch.setattr("bottles.backend.utils.handoff.open_uri_on_host", opened.append)
     entry = DependencyEntry(
         window=_make_window(online=True, cache_calls=[]),
         config=BottleConfig(Name="Bottle"),

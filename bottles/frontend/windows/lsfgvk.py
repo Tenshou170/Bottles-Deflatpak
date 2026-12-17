@@ -15,10 +15,11 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import os
-import webbrowser
 from gettext import gettext as _
 
 from gi.repository import Adw, Gio, GLib, Gtk
+
+from bottles.backend.utils import handoff
 
 from bottles.backend.logger import Logger
 from bottles.backend.utils.lsfgvk import (
@@ -171,4 +172,4 @@ class LsfgVkDialog(Adw.Window):
 
     @staticmethod
     def __open_source(*_args):
-        webbrowser.open_new_tab("https://github.com/PancakeTAS/lsfg-vk")
+        handoff.open_uri_on_host("https://github.com/PancakeTAS/lsfg-vk")

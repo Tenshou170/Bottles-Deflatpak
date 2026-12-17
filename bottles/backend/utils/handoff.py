@@ -35,8 +35,9 @@ import shutil
 import subprocess
 import tempfile
 from collections.abc import Callable
-from gettext import gettext as _
 from glob import glob
+from functools import lru_cache
+from pathlib import Path
 from typing import Optional
 
 import icoextract  # type: ignore [import-untyped]
@@ -196,9 +197,7 @@ def _host_unset_block() -> str:
 
 
 def _callback_case_pattern() -> str:
-    return "|".join(
-        f"{_shell_case_pattern(scheme)}:*" for scheme in CALLBACK_SCHEMES
-    )
+    return "|".join(f"{_shell_case_pattern(scheme)}:*" for scheme in CALLBACK_SCHEMES)
 
 
 def _opener_case_pattern() -> str:
@@ -209,10 +208,14 @@ def _systemd_env_block() -> str:
     lines = ['    append_systemd_env PATH "$CLEAN_PATH"']
     for variable in HOST_ENV_VARIABLES:
         lines.append(
-            f'    [ -n "${variable}" ] && '
-            f'append_systemd_env {variable} "${variable}"'
+            f'    [ -n "${variable}" ] && append_systemd_env {variable} "${variable}"'
         )
     return "\n".join(lines)
+
+
+@lru_cache(maxsize=1)
+def _wrapper_template() -> str:
+    return Path(__file__).with_name("handoff_wrapper.sh.in").read_text(encoding="utf-8")
 
 
 def build_browser_handoff_wrapper() -> str:
@@ -245,382 +248,7 @@ def build_browser_handoff_wrapper() -> str:
     Failures are appended to $XDG_STATE_HOME/bottles/browser-handoff.log
     for diagnostics.
     """
-    template = r"""#!/bin/sh
-# Bottles browser handoff wrapper.
-# Invoked as xdg-open/winebrowser-adjacent names from inside a Wine prefix
-# (optionally inside Bottles' bwrap sandbox). Hands the request over to the
-# host desktop session with a clean environment.
-# NOTE: /bin/sh shebang on purpose — this script must be executable even
-# when PATH does not contain a usable directory.
-
-# POSIX parameter expansion instead of basename/dirname: this script must
-# work even when PATH is broken or stripped (a not-uncommon Wine state).
-CALLER="${0##*/}"
-INSIDE_SANDBOX="${BOTTLES_SANDBOX:-0}"  # recorded for diagnostics only
-case "$0" in
-    */*) SELF_ARG_DIR="${0%/*}" ;;
-    *) SELF_ARG_DIR="." ;;
-esac
-# Captured before the cleanup below: the DOS-path rewrite needs the prefix
-# to resolve dosdevices mappings, but WINEPREFIX itself must not leak into
-# the launched browser.
-ORIG_WINEPREFIX="$WINEPREFIX"
-
-# Wine/Proton can rewrite the desktop identity and XDG paths. Restore the
-# values captured by Bottles before selecting the browser or session service.
-if [ "${BOTTLES_HOST_ENV_VALID:-0}" = "1" ]; then
-@@HOST_RESTORE@@
-fi
-@@HOST_UNSET@@
-
-# ---------------------------------------------------------------- logging
-HANDOFF_LOG="${XDG_STATE_HOME:-$HOME/.local/state}/bottles/browser-handoff.log"
-log_handoff() {
-    # log_handoff <strategy> <status> <detail>
-    # Create the directory first: the >> redirection below is evaluated
-    # before the block would run, so it cannot create it itself.
-    mkdir -p "$(dirname -- "$HANDOFF_LOG")" 2>/dev/null || return
-    printf '%s caller=%s sandbox=%s strategy=%s status=%s uri=%s detail=%s\n' \
-            "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$CALLER" "$INSIDE_SANDBOX" \
-            "$1" "$2" "${TARGET_URI:-none}" "$3" >> "$HANDOFF_LOG" 2>/dev/null
-}
-
-# ------------------------------------------------- clean host environment
-# Wine/Proton/Steam-runtime injection variables abort sandboxed browsers
-# and break D-Bus activation; drop them before any handover. The wrapper
-# itself re-exports the session pieces it needs (display, bus, runtime dir).
-unset LD_LIBRARY_PATH LD_PRELOAD WINEDLLOVERRIDES
-unset WINEPREFIX WINEARCH WINEDEBUG WINELOADER WINESERVER WINEDLLPATH
-unset WINEESYNC WINEFSYNC WINENTSYNC WINE_USE_EGL WINE_MOVE_HACK
-unset WINE_DISABLE_FULLSCREEN_HACK WINE_LARGE_ADDRESS_AWARE
-unset STAGING_SHARED_MEMORY PROTON_USE_SECCOMP PROTON_NO_STEAMINPUT
-unset PROTON_USE_XALIA PROTON_LOG PROTON_LOG_DIR
-unset PROTON_EAC_RUNTIME PROTON_BATTLEYE_RUNTIME
-unset STEAM_COMPAT_DATA_PATH STEAM_COMPAT_CLIENT_INSTALL_PATH
-unset STEAM_COMPAT_INSTALL_PATH SteamVirtualGamepadInfo
-unset SteamAppId SteamGameId UMU_ID UMU_USE_STEAM
-unset VK_ICD_FILENAMES VK_LAYER_PATH VK_ADD_LAYER_PATH
-unset DXVK_CONFIG DXVK_CONFIG_FILE DXVK_HDR
-unset VKD3D_FRAME_RATE VKD3D_SHADER_CACHE_PATH DXVK_SHADER_CACHE_PATH
-unset DISABLE_LSFG DISABLE_LSFGVK LSFGVK_ENV LSFGVK_DLL_PATH
-unset LSFGVK_MULTIPLIER LSFGVK_FLOW_SCALE LSFGVK_PERFORMANCE_MODE
-unset LSFG_LEGACY LSFG_DLL_PATH LSFG_MULTIPLIER LSFG_FLOW_SCALE
-unset LSFG_PERFORMANCE_MODE SODA_OPENXR_RUNTIME
-unset FEX_APP_CONFIG FEX_APP_CONFIG_LOCATION
-unset GST_PLUGIN_PATH GST_PLUGIN_SYSTEM_PATH
-unset GAMEMODERUN GAMEMODEAUTO MANGOHUD MANGOHUD_CONFIG
-unset ENABLE_VKBASALT OBS_VKCAPTURE
-unset PYTHONPATH PYTHONHOME PERL5LIB RUBYLIB NODE_PATH
-unset BOTTLES_SANDBOX
-
-# Restore host identity: Wine spoofs USER/USERNAME (steamuser for Proton),
-# which breaks D-Bus services that key off the user.
-HOST_UID="$(id -u 2>/dev/null)"
-HOST_USER="$(id -un 2>/dev/null)"
-[ -n "$HOST_USER" ] && USER="$HOST_USER" && export USER
-[ -n "$HOST_USER" ] && LOGNAME="$HOST_USER" && export LOGNAME
-
-# Resolve the session bus socket, honouring an existing XDG_RUNTIME_DIR so
-# callers can point us at a controlled location (used by the test suite).
-if [ -n "$XDG_RUNTIME_DIR" ]; then
-    BUS_SOCKET="$XDG_RUNTIME_DIR/bus"
-else
-    BUS_SOCKET="/run/user/$HOST_UID/bus"
-    if [ -d "/run/user/$HOST_UID" ]; then
-        XDG_RUNTIME_DIR="/run/user/$HOST_UID"
-        export XDG_RUNTIME_DIR
-    fi
-fi
-if [ ! -S "$BUS_SOCKET" ] && [ -S "${DBUS_SESSION_BUS_ADDRESS#unix:path=}" ]; then
-    BUS_SOCKET="${DBUS_SESSION_BUS_ADDRESS#unix:path=}"
-fi
-if [ -S "$BUS_SOCKET" ] && [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
-    DBUS_SESSION_BUS_ADDRESS="unix:path=$BUS_SOCKET"
-    export DBUS_SESSION_BUS_ADDRESS
-fi
-
-# -------------------------------------------------------------- arguments
-# Rewrite DOS-style paths (C:\..., Z:\...) to Unix paths through the
-# prefix's dosdevices mappings, falling back to winepath, then shell-quote
-# everything for the strategies below.
-rewrite_dos_path() {
-    case "$1" in
-        [A-Za-z]:[/\\]*) ;;
-        *)
-            printf '%s' "$1"
-            return
-            ;;
-    esac
-    if [ -n "$ORIG_WINEPREFIX" ]; then
-        # POSIX-only path surgery: no cut/tr/sed — this runs before the
-        # clean PATH is built and stripped sandboxes may not have coreutils.
-        ch="${1%"${1#?}"}"
-        case "$ch" in
-            A) d=a ;; B) d=b ;; C) d=c ;; D) d=d ;; E) d=e ;; F) d=f ;;
-            G) d=g ;; H) d=h ;; I) d=i ;; J) d=j ;; K) d=k ;; L) d=l ;;
-            M) d=m ;; N) d=n ;; O) d=o ;; P) d=p ;; Q) d=q ;; R) d=r ;;
-            S) d=s ;; T) d=t ;; U) d=u ;; V) d=v ;; W) d=w ;; X) d=x ;;
-            Y) d=y ;; Z) d=z ;; *) d="$ch" ;;
-        esac
-        rest="${1#??}"
-        while :; do
-            case "$rest" in
-                *\\*) rest="${rest%%\\*}/${rest#*\\}" ;;
-                *) break ;;
-            esac
-        done
-        if [ -d "$ORIG_WINEPREFIX/dosdevices/$d:" ]; then
-            # resolve the dosdevices symlink without relying on readlink -f
-            # (not present everywhere; coreutils may not be reachable yet)
-            target="$(cd -P "$ORIG_WINEPREFIX/dosdevices/$d:" 2>/dev/null && pwd -P)"
-            if [ -n "$target" ]; then
-                printf '%s%s' "$target" "$rest"
-                return
-            fi
-        fi
-    fi
-    if command -v winepath >/dev/null 2>&1; then
-        u_arg="$(winepath -u "$1" 2>/dev/null)"
-        if [ -n "$u_arg" ]; then
-            printf '%s' "$u_arg"
-            return
-        fi
-    fi
-    printf '%s' "$1"
-}
-
-# Single-quote an argument for later eval-based strategies, escaping any
-# embedded quote as '\'' — pure POSIX, no external tools.
-quote_arg() {
-    rest="$1"
-    q=""
-    while :; do
-        case "$rest" in
-            *\'*)
-                q="$q${rest%%\'*}'\''"
-                rest="${rest#*\'}"
-                ;;
-            *)
-                q="$q$rest"
-                break
-                ;;
-        esac
-    done
-    printf "'%s'" "$q"
-}
-
-QUOTED_ARGS=""
-for arg in "$@"; do
-    arg="$(rewrite_dos_path "$arg")"
-    if [ -z "$QUOTED_ARGS" ]; then
-        QUOTED_ARGS="$(quote_arg "$arg")"
-    else
-        QUOTED_ARGS="$QUOTED_ARGS $(quote_arg "$arg")"
-    fi
-done
-
-# Callback schemes return the browser to the program that started a login
-# (bottles: and the Microsoft identity callback). They must reach the host
-# desktop handler, never a browser binary.
-TARGET_URI=""
-CALLBACK_URI=0
-for arg in "$@"; do
-    case "$arg" in
-        @@CALLBACK_CASE@@)
-            TARGET_URI="$arg"
-            CALLBACK_URI=1
-            break
-            ;;
-    esac
-done
-if [ -z "$TARGET_URI" ]; then
-    for arg in "$@"; do
-        case "$arg" in
-            [A-Za-z][A-Za-z0-9+.-]*://*|mailto:*|tel:*|magnet:*)
-                TARGET_URI="$arg"
-                break
-                ;;
-        esac
-    done
-fi
-
-# ------------------------------------------------------------ host lookup
-SELF_DIR="$(CDPATH= cd -- "$SELF_ARG_DIR" && pwd)"
-find_host_xdg_open() {
-    # PATH first, so user/system overrides win; skip every entry that would
-    # resolve back to this very wrapper (helpers dir, runner bin aliases).
-    IFS=':'
-    for p in $PATH; do
-        [ -n "$p" ] || continue
-        [ -x "$p/xdg-open" ] || continue
-        [ "$p/xdg-open" -ef "$0" ] && continue
-        printf '%s' "$p/xdg-open"
-        return
-    done
-    unset IFS
-    # Absolute fallbacks for a wiped or hostile PATH.
-    for p in /usr/bin/xdg-open /usr/local/bin/xdg-open /bin/xdg-open; do
-        if [ -x "$p" ] && ! [ "$p" -ef "$0" ]; then
-            printf '%s' "$p"
-            return
-        fi
-    done
-}
-
-CLEAN_PATH=""
-IFS=':'
-for base in $PATH /usr/local/bin /usr/bin /bin /usr/local/sbin /usr/sbin /sbin; do
-    [ "$base" = "$SELF_DIR" ] && continue
-    [ -d "$base" ] || continue
-    case ":$CLEAN_PATH:" in
-        *":$base:"*) continue ;;
-    esac
-    if [ -z "$CLEAN_PATH" ]; then
-        CLEAN_PATH="$base"
-    else
-        CLEAN_PATH="$CLEAN_PATH:$base"
-    fi
-done
-unset IFS
-export PATH="$CLEAN_PATH"
-
-HOST_XDG_OPEN="$(find_host_xdg_open)"
-
-# Openers are routed to xdg-open; anything else (brave, firefox, ...) is a
-# browser invoked by name: prefer the real host binary, and fall back to
-# xdg-open (MIME default) when that browser is not installed on the host.
-TARGET_CMD=""
-if [ "$CALLBACK_URI" = "1" ]; then
-    TARGET_CMD="$HOST_XDG_OPEN"
-else
-    case "$CALLER" in
-        @@OPENER_CASE@@)
-            TARGET_CMD="$HOST_XDG_OPEN"
-            ;;
-        *)
-            IFS=':'
-            for p in $CLEAN_PATH; do
-                # -ef: skip aliases that point back at this wrapper (the helpers
-                # dir is on PATH and symlinks every browser name to it)
-                if [ -x "$p/$CALLER" ] && ! [ "$p/$CALLER" -ef "$0" ]; then
-                    TARGET_CMD="$p/$CALLER"
-                    break
-                fi
-            done
-            unset IFS
-            [ -z "$TARGET_CMD" ] && TARGET_CMD="$HOST_XDG_OPEN"
-            ;;
-    esac
-fi
-
-# --------------------------------------------------------------- strategy 1
-# FreeDesktop OpenURI portal: fully decouples the browser from this process
-# tree and environment. Requires a reachable session bus and gdbus/busctl.
-try_portal() {
-    [ -n "$TARGET_URI" ] || return 1
-    if [ ! -S "$BUS_SOCKET" ] && [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
-        return 1
-    fi
-    if command -v gdbus >/dev/null 2>&1; then
-        if gdbus call --session \
-            --dest org.freedesktop.portal.Desktop \
-            --object-path /org/freedesktop/portal/desktop \
-            --method org.freedesktop.portal.OpenURI.OpenURI \
-            --timeout 5 \
-            "" "$TARGET_URI" "{}" >/dev/null 2>&1; then
-            log_handoff portal success ""
-            exit 0
-        fi
-    fi
-    if command -v busctl >/dev/null 2>&1; then
-        if busctl --user call \
-            org.freedesktop.portal.Desktop \
-            /org/freedesktop/portal/desktop \
-            org.freedesktop.portal.OpenURI \
-            OpenURI ssa\{sv\} "" "$TARGET_URI" 0 >/dev/null 2>&1; then
-            log_handoff portal success ""
-            exit 0
-        fi
-    fi
-    return 1
-}
-try_portal || log_handoff portal skipped-or-failed "no-uri/bus/tool or denied"
-
-# --------------------------------------------------------------- strategy 2
-# Transient systemd user unit: fresh environment from the user manager and
-# outside the Wine process group, so browser sandboxing (setuid sandbox,
-# Crashpad) starts cleanly.
-try_systemd_run() {
-    [ -n "$TARGET_CMD" ] || return 1
-    command -v systemd-run >/dev/null 2>&1 || return 1
-    if [ ! -S "$BUS_SOCKET" ] && [ -z "$DBUS_SESSION_BUS_ADDRESS" ]; then
-        return 1
-    fi
-    SYSTEMD_ENV_ARGS=""
-    append_systemd_env() {
-        SYSTEMD_ENV_ARGS="$SYSTEMD_ENV_ARGS --setenv=$(quote_arg "$1=$2")"
-    }
-@@SYSTEMD_ENV@@
-    eval "systemd-run --user --collect --slice=app.slice -q $SYSTEMD_ENV_ARGS \
-        \"\$TARGET_CMD\" $QUOTED_ARGS" >/dev/null 2>&1 || return 1
-    log_handoff systemd-run success ""
-    exit 0
-}
-try_systemd_run ||
-    log_handoff systemd-run skipped-or-failed "no bus/tool or spawn failed"
-
-# --------------------------------------------------------------- strategy 3
-# Desktop session launchers (KDE kstart, gio open).
-try_kstart() {
-    [ -n "$TARGET_CMD" ] || return 1
-    [ -S "$BUS_SOCKET" ] || return 1
-    case "$XDG_CURRENT_DESKTOP" in
-        [Kk][Dd][Ee]*) ;;
-        *) return 1 ;;
-    esac
-    if command -v kstart6 >/dev/null 2>&1; then
-        eval "kstart6 \"\$TARGET_CMD\" $QUOTED_ARGS" >/dev/null 2>&1 || return 1
-    elif command -v kstart5 >/dev/null 2>&1; then
-        eval "kstart5 \"\$TARGET_CMD\" $QUOTED_ARGS" >/dev/null 2>&1 || return 1
-    else
-        return 1
-    fi
-    log_handoff kstart success ""
-    exit 0
-}
-try_kstart || true
-
-# gio's handler resolution needs the session bus (gvfs/dconf); without it
-# the call either fails or behaves unpredictably, so require the socket.
-if [ -n "$TARGET_URI" ] && [ -S "$BUS_SOCKET" ] && command -v gio >/dev/null 2>&1; then
-    if gio open "$TARGET_URI" >/dev/null 2>&1; then
-        log_handoff gio success ""
-        exit 0
-    fi
-fi
-
-# Never start a browser inside Bottles' restricted namespace as a fallback:
-# it has neither the host browser profile nor its secret-service session.
-if [ "$INSIDE_SANDBOX" = "1" ]; then
-    log_handoff none failure "no host browser handoff available from sandbox"
-    exit 1
-fi
-
-# --------------------------------------------------------------- strategy 4
-# Sanitized detached execution is only safe outside the restricted sandbox.
-if [ -n "$TARGET_CMD" ]; then
-    if command -v setsid >/dev/null 2>&1; then
-        eval "setsid \"\$TARGET_CMD\" $QUOTED_ARGS" </dev/null >/dev/null 2>&1 &
-    else
-        eval "\"\$TARGET_CMD\" $QUOTED_ARGS" </dev/null >/dev/null 2>&1 &
-    fi
-    log_handoff detached success ""
-    exit 0
-fi
-
-log_handoff none failure "no host target available"
-exit 1
-"""
+    template = _wrapper_template()
     return (
         template.replace("@@HOST_RESTORE@@", _host_restore_block())
         .replace("@@HOST_UNSET@@", _host_unset_block())
@@ -748,6 +376,47 @@ def open_uri_on_host(uri: str) -> bool:
     return bool(Gio.AppInfo.launch_default_for_uri(uri, None))
 
 
+def open_uri_on_host_async(
+    uri: str, callback: Optional[Callable[[bool], None]] = None
+) -> None:
+    """Open a URI on the host without blocking the caller."""
+
+    def _finished(_source, result, _data):
+        try:
+            opened = bool(Gio.AppInfo.launch_default_for_uri_finish(result))
+        except GLib.Error:
+            opened = False
+        if callback:
+            callback(opened)
+
+    Gio.AppInfo.launch_default_for_uri_async(uri, None, None, _finished, None)
+
+
+def _load_xdp_gtk4():
+    import gi
+
+    gi.require_version("XdpGtk4", "1.0")
+    from gi.repository import XdpGtk4
+
+    return XdpGtk4
+
+
+def open_uri_with_portal(parent, uri: str) -> bool:
+    """Open a URI through the FreeDesktop OpenURI portal if available."""
+    if portal is None or parent is None:
+        return False
+    try:
+        xdp_gtk4 = _load_xdp_gtk4()
+    except (ImportError, ValueError):
+        return False
+    try:
+        portal_parent = xdp_gtk4.parent_new_gtk(parent)
+        portal.open_uri(portal_parent, uri, Xdp.OpenUriFlags.NONE, None, None)
+        return True
+    except Exception:
+        return False
+
+
 # ------------------------------------------------------------- XDG MIME
 def resolve_file_associations(value) -> tuple[list[str], list[str], list[str]]:
     if isinstance(value, str):
@@ -818,9 +487,7 @@ def get_desktop_entry_exec(config, program: dict) -> str:
             quote_desktop_entry_exec_arg(umu_game),
         )
 
-    _, mime_types, _ = resolve_file_associations(
-        program.get("file_extensions", [])
-    )
+    _, mime_types, _ = resolve_file_associations(program.get("file_extensions", []))
     field_code = "%f" if mime_types else "%u"
 
     return "{} run -p {} -b {} -- {}".format(
@@ -837,9 +504,7 @@ def build_desktop_entry(
     exec_cmd: str,
     icon_path: Optional[str] = None,
 ) -> str:
-    _, mime_types, _ = resolve_file_associations(
-        program.get("file_extensions", [])
-    )
+    _, mime_types, _ = resolve_file_associations(program.get("file_extensions", []))
     name = validate_desktop_entry_value(program.get("name", ""))
     executable = validate_desktop_entry_value(program.get("executable", ""))
     exec_cmd = validate_desktop_entry_value(exec_cmd)
@@ -877,9 +542,7 @@ def get_program_steam_app_id(config, program: dict) -> str:
         if not isinstance(environment, dict):
             continue
         app_id = environment.get("SteamAppId")
-        if isinstance(app_id, str) and re.fullmatch(
-            r"[A-Za-z0-9_.-]{1,117}", app_id
-        ):
+        if isinstance(app_id, str) and re.fullmatch(r"[A-Za-z0-9_.-]{1,117}", app_id):
             return app_id
 
     return ""
@@ -899,18 +562,10 @@ def get_desktop_entry_id(config, program: dict):
 
 def get_desktop_entry_filename(config, program: dict):
     safe_name = "".join(
-        [
-            c
-            for c in (program.get("name") or "")
-            if c.isalnum() or c in ("-", "_")
-        ]
+        [c for c in (program.get("name") or "") if c.isalnum() or c in ("-", "_")]
     )
     safe_bottle = "".join(
-        [
-            c
-            for c in (config.get("Name") or "")
-            if c.isalnum() or c in ("-", "_")
-        ]
+        [c for c in (config.get("Name") or "") if c.isalnum() or c in ("-", "_")]
     )
     return f"bottles-{safe_bottle}-{safe_name}.desktop"
 
@@ -983,9 +638,7 @@ def update_desktop_database(
 
 
 def remove_manual_desktop_entry(config, program: dict) -> bool:
-    applications_dir, entry_paths = get_manual_desktop_entry_paths(
-        config, program
-    )
+    applications_dir, entry_paths = get_manual_desktop_entry_paths(config, program)
     application_removed = False
     success = True
     for entry_path in entry_paths:
@@ -1110,9 +763,7 @@ def create_desktop_entry(
     def create_manual_fallback(icon_path):
         """Create desktop entry manually when portal is unavailable."""
         filename = get_desktop_entry_filename(config, program)
-        _, mime_types, _ = resolve_file_associations(
-            program.get("file_extensions", [])
-        )
+        _, mime_types, _ = resolve_file_associations(program.get("file_extensions", []))
         default_apps = {
             mime_type: Gio.AppInfo.get_default_for_type(mime_type, False)
             for mime_type in mime_types
@@ -1145,9 +796,7 @@ def create_desktop_entry(
             return
 
         # Also write a shortcut to the desktop surface
-        desktop_dir = GLib.get_user_special_dir(
-            GLib.UserDirectory.DIRECTORY_DESKTOP
-        )
+        desktop_dir = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
         if desktop_dir:
             desktop_path = os.path.join(desktop_dir, filename)
             try:
@@ -1283,6 +932,7 @@ def extract_icon(config: BottleConfig, program_name: str, program_path: str) -> 
 
     return icon
 
+
 def _get_portal_icon(icon: str) -> Gio.File:
     """Return a decodable Gio.File for the DynamicLauncher portal.
 
@@ -1314,6 +964,7 @@ def _get_portal_icon(icon: str) -> Gio.File:
             "com.usebottles.bottles-program.svg"
         )
     return _icon
+
 
 def is_png_image(path: str) -> bool:
     try:

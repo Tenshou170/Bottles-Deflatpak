@@ -16,10 +16,11 @@
 
 import os
 import uuid
-import webbrowser
 from gettext import gettext as _
 
 from gi.repository import Adw, GLib, Gtk
+
+from bottles.backend.utils import handoff
 
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
@@ -859,7 +860,7 @@ class EagleView(Gtk.Box):
         return button
 
     def __on_intel_link_clicked(self, button) -> None:
-        webbrowser.open_new_tab(button.target_url)
+        handoff.open_uri_on_host(button.target_url)
 
     def __on_report_clicked(self, _widget) -> None:
         """

@@ -27,7 +27,9 @@ bottles_sources = [
   'json.py',
   'lsfgvk.py',
   'singleton.py',
-  'umu.py'
+  'umu.py',
+  'handoff.py',
+  'handoff_wrapper.sh.in'
 ]
 
 install_data(bottles_sources, install_dir: utilsdir)

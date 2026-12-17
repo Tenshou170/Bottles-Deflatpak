@@ -19,9 +19,9 @@ import contextlib
 import urllib.request
 from gettext import gettext as _
 
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gtk
 
-from bottles.backend.utils import json
+from bottles.backend.utils import handoff, json
 from bottles.backend.utils.threading import RunAsync
 
 
@@ -38,7 +38,7 @@ class SimilarReportEntry(Adw.ActionRow):
 
     @staticmethod
     def __on_btn_report_clicked(button, report):
-        Gio.AppInfo.launch_default_for_uri(report["html_url"], None)
+        handoff.open_uri_on_host(report["html_url"], None)
 
 
 @Gtk.Template(resource_path="/com/usebottles/bottles/dialog-crash-report.ui")
@@ -168,6 +168,6 @@ class CrashReportDialog(Adw.Window):
     """Run executable with args"""
 
     def __open_github(self, widget, log):
-        Gio.AppInfo.launch_default_for_uri(
+        handoff.open_uri_on_host(
             "https://github.com/Tenshou170/bottles-native-plus/issues/new/choose", None
         )

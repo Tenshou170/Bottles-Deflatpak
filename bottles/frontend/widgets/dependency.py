@@ -16,11 +16,12 @@
 #
 
 import contextlib
-import webbrowser
 from gettext import gettext as _
 from urllib.parse import urlencode
 
-from gi.repository import Adw, Gio, Gtk
+from gi.repository import Adw, Gtk
+
+from bottles.backend.utils import handoff
 
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
@@ -155,11 +156,11 @@ class DependencyEntry(Adw.ActionRow):
         manifest = self.manager.dependency_manager.get_dependency(
             name=self.dependency[0]
         )
-        Gio.AppInfo.launch_default_for_uri(manifest["License_url"], None)
+        handoff.open_uri_on_host(manifest["License_url"])
 
     def open_bug_report(self, _widget):
         query = urlencode({"title": f"{self.dependency[0]}: "})
-        webbrowser.open(
+        handoff.open_uri_on_host(
             f"https://github.com/bottlesdevs/dependencies/issues/new?{query}"
         )
 
