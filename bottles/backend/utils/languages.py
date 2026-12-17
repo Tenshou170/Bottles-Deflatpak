@@ -1,5 +1,6 @@
 from gettext import gettext as _
 
+
 def get_languages(
     from_name=None,
     from_locale=None,

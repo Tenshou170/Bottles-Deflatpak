@@ -20,6 +20,7 @@ def get_autostart_programs(configs):
                 programs.append((config, program))
     return programs
 
+
 def set_autostart_entry(enabled: bool) -> bool:
     autostart_dir = os.path.join(GLib.get_user_config_dir(), "autostart")
     entry_path = os.path.join(autostart_dir, f"{APP_ID}.autostart.desktop")
