@@ -31,6 +31,7 @@
   vmtouch,
   libportal,
   bubblewrap,
+  xdg-dbus-proxy,
   umu-launcher,
   file,
   kmod,
@@ -99,6 +100,7 @@ python3Packages.buildPythonApplication {
       imagemagick
       vkbasalt-cli
       bubblewrap
+      xdg-dbus-proxy
       zstd
       vulkan-tools
       umu-launcher
@@ -118,6 +120,8 @@ python3Packages.buildPythonApplication {
     ];
 
   pyproject = false;
+  # Unit tests run in the dedicated GitHub Actions test workflow.
+  doCheck = false;
   dontWrapGApps = true; # prevent double wrapping
 
   preFixup = ''

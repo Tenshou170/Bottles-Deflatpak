@@ -40,6 +40,12 @@
           default = self.packages.${system}.bottles-native-plus;
         };
 
+        checks = {
+          bottles-native-plus = self.packages.${system}.bottles-native-plus;
+          bottles-native-plus-unwrapped =
+            self.packages.${system}.bottles-native-plus-unwrapped;
+        };
+
         devShells.default = pkgs.mkShell {
           name = "bottles-native-plus-dev";
           nativeBuildInputs = with pkgs; [
