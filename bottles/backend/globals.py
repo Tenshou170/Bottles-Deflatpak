@@ -24,34 +24,52 @@ from bottles.backend.utils import json, yaml
 
 
 class Paths:
-    xdg_data_home = os.environ.get(
-        "XDG_DATA_HOME", os.path.join(Path.home(), ".local/share")
-    )
+    xdg_data_home = ""
+    icons_user = ""
+    base = ""
+    applications = ""
+    temp = ""
+    helpers = ""
+    runtimes = ""
+    winebridge = ""
+    runners = ""
+    bottles = ""
+    steam = ""
+    d7vk = ""
+    dxvk = ""
+    vkd3d = ""
+    nvapi = ""
+    latencyflex = ""
+    templates = ""
+    library = ""
+    process_metrics = ""
 
-    # Icon paths
-    icons_user = f"{xdg_data_home}/icons"
-
-    # Local paths
-    base = f"{xdg_data_home}/bottles"
-
-    # User applications path
-    applications = f"{xdg_data_home}/applications/"
-
-    temp = f"{base}/temp"
-    helpers = f"{base}/helpers"
-    runtimes = f"{base}/runtimes"
-    winebridge = f"{base}/winebridge"
-    runners = f"{base}/runners"
-    bottles = f"{base}/bottles"
-    steam = f"{base}/steam"
-    d7vk = f"{base}/d7vk"
-    dxvk = f"{base}/dxvk"
-    vkd3d = f"{base}/vkd3d"
-    nvapi = f"{base}/nvapi"
-    latencyflex = f"{base}/latencyflex"
-    templates = f"{base}/templates"
-    library = f"{base}/library.yml"
-    process_metrics = f"{base}/process_metrics.sqlite"
+    @staticmethod
+    def refresh() -> None:
+        """Recompute all paths from the current XDG environment."""
+        xdg_data_home = os.environ.get(
+            "XDG_DATA_HOME", os.path.join(Path.home(), ".local/share")
+        )
+        Paths.xdg_data_home = xdg_data_home
+        Paths.icons_user = f"{xdg_data_home}/icons"
+        Paths.base = f"{xdg_data_home}/bottles"
+        Paths.applications = f"{xdg_data_home}/applications/"
+        base = Paths.base
+        Paths.temp = f"{base}/temp"
+        Paths.helpers = f"{base}/helpers"
+        Paths.runtimes = f"{base}/runtimes"
+        Paths.winebridge = f"{base}/winebridge"
+        Paths.runners = f"{base}/runners"
+        Paths.bottles = f"{base}/bottles"
+        Paths.steam = f"{base}/steam"
+        Paths.d7vk = f"{base}/d7vk"
+        Paths.dxvk = f"{base}/dxvk"
+        Paths.vkd3d = f"{base}/vkd3d"
+        Paths.nvapi = f"{base}/nvapi"
+        Paths.latencyflex = f"{base}/latencyflex"
+        Paths.templates = f"{base}/templates"
+        Paths.library = f"{base}/library.yml"
+        Paths.process_metrics = f"{base}/process_metrics.sqlite"
 
     @staticmethod
     def is_vkbasalt_available():
@@ -101,6 +119,8 @@ class TrdyPaths:
     playonlinux = f"{Path.home()}/.PlayOnLinux/wineprefix"
     bottlesv1 = f"{Path.home()}/.Bottles"
 
+
+Paths.refresh()
 
 # check if bottles exists in xdg data path
 os.makedirs(Paths.base, exist_ok=True)

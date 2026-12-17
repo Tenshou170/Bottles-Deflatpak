@@ -17,6 +17,7 @@
 
 import contextlib
 import os
+from glob import glob
 import shutil
 import subprocess
 import sys
@@ -135,16 +136,18 @@ class HealthChecker:
 
     @staticmethod
     def check_wine32():
-        for path in (
+        patterns = (
             "/lib/ld-linux.so.2",
             "/lib32/ld-linux.so.2",
+            "/lib*/ld-linux.so.2",
+            "/lib/*-linux-gnu/ld-linux.so.2",
             "/usr/lib32/ld-linux.so.2",
-            "/lib/i386-linux-gnu/ld-linux.so.2",
-            "/usr/lib/i386-linux-gnu/ld-linux.so.2",
-        ):
-            if os.path.exists(path):
-                return True
-        return False
+            "/usr/lib*/ld-linux.so.2",
+            "/usr/lib/*-linux-gnu/ld-linux.so.2",
+        )
+        return any(
+            os.path.exists(path) for pattern in patterns for path in glob(pattern)
+        )
 
     @staticmethod
     def is_apparmor_userns_restricted():

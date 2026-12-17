@@ -47,6 +47,10 @@ class VulkanUtils:
                 candidate = os.path.join(d, "vulkan")
                 if candidate not in dirs and os.path.isdir(candidate):
                     dirs.append(candidate)
+        for pattern in ("/usr/lib/*/vulkan", "/usr/lib/*/*/vulkan"):
+            for candidate in sorted(glob(pattern)):
+                if candidate not in dirs:
+                    dirs.append(candidate)
         return dirs
 
     def __init__(self):
@@ -119,12 +123,10 @@ class VulkanUtils:
         if shutil.which("vulkaninfo") is None:
             return "vulkaninfo tool not found"
 
-        res = (
-            subprocess.Popen(
-                "vulkaninfo", stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True
-            )
-            .communicate()[0]
-            .decode("utf-8")
+        res = subprocess.run(
+            ["vulkaninfo"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
         )
-
-        return res
+        return res.stdout.decode("utf-8", errors="replace")

@@ -106,6 +106,39 @@ class SandboxManager:
         self._proxy_lock = threading.Lock()
 
     @staticmethod
+    def _data_roots() -> list[str]:
+        roots = []
+        for value in (
+            os.environ.get("XDG_DATA_DIRS") or "/usr/local/share:/usr/share"
+        ).split(os.pathsep):
+            if value and value not in roots:
+                roots.append(value)
+        for extra in ("/usr/share", "/usr/local/share", "/run/current-system/sw/share"):
+            if extra not in roots:
+                roots.append(extra)
+        return roots
+
+    @staticmethod
+    def _gpu_driver_dirs() -> list[str]:
+        from glob import glob
+
+        dirs = [
+            "/usr/share/vulkan",
+            "/etc/vulkan",
+            "/usr/share/glvnd",
+            "/etc/glvnd",
+            "/usr/lib/dri",
+            "/usr/lib64/dri",
+            "/run/opengl-driver",
+            "/run/opengl-driver-32",
+            "/run/current-system/sw/share/vulkan",
+            "/run/current-system/sw/lib",
+            "/etc/static",
+        ]
+        dirs.extend(sorted(glob("/usr/lib/*/dri")))
+        return list(dict.fromkeys(dirs))
+
+    @staticmethod
     def __native_search_path(value: str) -> str:
         """Drop Flatpak export directories from a search path.
 
@@ -277,8 +310,8 @@ class SandboxManager:
             if os.path.exists(p):
                 args.extend(["--ro-bind", p, p])
 
-        # Essential config & font files
-        for p in [
+        # Essential config & font files, with data dirs from the host XDG config.
+        config_paths = [
             "/etc/ld.so.cache",
             "/etc/ld.so.conf",
             "/etc/ld.so.conf.d",
@@ -286,13 +319,18 @@ class SandboxManager:
             "/etc/fonts",
             "/etc/localtime",
             "/etc/machine-id",
-            "/usr/share/icons",
-            "/usr/share/themes",
-            "/usr/share/fontconfig",
-            "/usr/share/applications",
-            "/usr/share/desktop-directories",
-            "/usr/share/mime",
-        ]:
+        ]
+        for root in self._data_roots():
+            for sub in (
+                "icons",
+                "themes",
+                "fontconfig",
+                "applications",
+                "desktop-directories",
+                "mime",
+            ):
+                config_paths.append(os.path.join(root, sub))
+        for p in dict.fromkeys(config_paths):
             if os.path.exists(p):
                 args.extend(["--ro-bind", p, p])
 
@@ -434,22 +472,8 @@ class SandboxManager:
                 if os.path.exists(dev):
                     args.extend(["--dev-bind", dev, dev])
 
-            # Drivers & ICD manifests (Standard distros & NixOS)
-            for p in [
-                "/usr/share/vulkan",
-                "/etc/vulkan",
-                "/usr/share/glvnd",
-                "/etc/glvnd",
-                "/usr/lib/dri",
-                "/usr/lib64/dri",
-                "/usr/lib/x86_64-linux-gnu/dri",
-                "/usr/lib/i386-linux-gnu/dri",
-                "/run/opengl-driver",
-                "/run/opengl-driver-32",
-                "/run/current-system/sw/share/vulkan",
-                "/run/current-system/sw/lib",
-                "/etc/static",
-            ]:
+            # Drivers & ICD manifests (standard distros and NixOS)
+            for p in self._gpu_driver_dirs():
                 if os.path.exists(p):
                     args.extend(["--ro-bind", p, p])
 
