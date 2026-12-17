@@ -381,3 +381,258 @@ def import_fvs2(root, store_block, has_block):
         raise ValueError("FVS HEAD points to a missing state")
 
     return {"commits": commits, "branches": branches, "head": head}
+
+
+def _parse_timestamp(value):
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, str):
+        try:
+            return int(float(value))
+        except ValueError:
+            pass
+        try:
+            import datetime
+
+            return int(
+                datetime.datetime.fromisoformat(
+                    value.replace("Z", "+00:00")
+                ).timestamp()
+            )
+        except ValueError:
+            return 0
+    return 0
+
+
+def _native_commit(files, message, timestamp):
+    ordered = sorted(files, key=lambda entry: entry["path"])
+    document = {
+        "format": 1,
+        "time_utc": int(timestamp or 0),
+        "created_ns": int(timestamp or 0) * 1_000_000_000,
+        "message": str(message),
+        "files": ordered,
+    }
+    encoded = json.dumps(
+        document,
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    document["id"] = hexdigest(encoded)
+    return document
+
+
+def _store_data(data, store_block):
+    blocks = []
+    sizes = []
+    block_size = 1024 * 1024
+    for start in range(0, len(data), block_size):
+        chunk = data[start : start + block_size]
+        blocks.append(store_block(chunk))
+        sizes.append(len(chunk))
+    return blocks, sizes
+
+
+def _file_entry(path, size, blocks, sizes, mode=0o644, mtime_ns=0):
+    return {
+        "path": path,
+        "kind": "file",
+        "mode": mode,
+        "size": size,
+        "mtime_ns": mtime_ns,
+        "link": "",
+        "blocks": blocks,
+        "block_sizes": sizes,
+    }
+
+
+def _fs_entry(full_path, relative, store_block):
+    import stat
+
+    path = _safe_relative_path(relative)
+    info = os.lstat(full_path)
+    if stat.S_ISREG(info.st_mode):
+        with open(full_path, "rb") as source:
+            data = source.read()
+        blocks, sizes = _store_data(data, store_block)
+        return _file_entry(
+            path,
+            len(data),
+            blocks,
+            sizes,
+            mode=stat.S_IMODE(info.st_mode),
+            mtime_ns=info.st_mtime_ns,
+        )
+    if stat.S_ISLNK(info.st_mode):
+        return {
+            "path": path,
+            "kind": "symlink",
+            "mode": stat.S_IMODE(info.st_mode),
+            "size": 0,
+            "mtime_ns": info.st_mtime_ns,
+            "link": os.readlink(full_path),
+            "blocks": [],
+            "block_sizes": [],
+        }
+    return None
+
+
+def _read_fvs1_blob(data_path, file_name, sha1, compressed):
+    first = file_name[0].lower() if file_name else ""
+    internal = first if first in "abcdefghijklmnopqrstuvwxyz0123456789-" else "-"
+    blob_path = os.path.join(data_path, internal, sha1)
+    if not os.path.isfile(blob_path):
+        raise ValueError(f"Missing FVS v1 data block: {sha1}")
+    if not compressed:
+        with open(blob_path, "rb") as source:
+            return source.read()
+    import tarfile
+
+    with tarfile.open(blob_path, "r:gz") as archive:
+        for member in archive.getmembers():
+            if member.name == sha1:
+                source = archive.extractfile(member)
+                if source is None:
+                    break
+                return source.read()
+        raise ValueError(f"Missing FVS v1 compressed block: {sha1}")
+
+
+def import_fvs1(root, store_block, has_block):
+    """Import legacy FVS v1 states from .fvs without modifying them."""
+    meta_path = os.path.join(root, ".fvs")
+    repo_config = _read_json(os.path.join(meta_path, "repo.json"))
+    states = repo_config.get("states") or {}
+    if not isinstance(states, dict):
+        raise ValueError("Invalid FVS v1 repository states")
+    compressed = bool(repo_config.get("compression", False))
+    data_path = os.path.join(meta_path, "data")
+    order = sorted(
+        states.keys(),
+        key=lambda key: (
+            (0, int(key)) if str(key).lstrip("-").isdigit() else (1, str(key))
+        ),
+    )
+    current = {}
+    commits = []
+    state_commits = {}
+    for key in order:
+        state_path = os.path.join(meta_path, "states", str(key))
+        files_doc = _read_json(os.path.join(state_path, "files.json"))
+        for entry in (files_doc.get("removed") or {}).values():
+            for relative in entry.get("relative_paths", []):
+                try:
+                    current.pop(_safe_relative_path(relative), None)
+                except ValueError:
+                    continue
+        for section in ("added", "modified", "intact"):
+            for entry in (files_doc.get(section) or {}).values():
+                sha1 = entry.get("sha1")
+                file_name = entry.get("file_name") or ""
+                if not isinstance(sha1, str) or not re.fullmatch(
+                    r"[0-9a-fA-F]{40,64}", sha1
+                ):
+                    raise ValueError(f"Invalid FVS v1 block id: {sha1!r}")
+                for relative in entry.get("relative_paths", []):
+                    try:
+                        current[_safe_relative_path(relative)] = (sha1, file_name)
+                    except ValueError:
+                        continue
+        entries = []
+        for path in sorted(current):
+            sha1, file_name = current[path]
+            data = _read_fvs1_blob(data_path, file_name, sha1, compressed)
+            blocks, sizes = _store_data(data, store_block)
+            entries.append(_file_entry(path, len(data), blocks, sizes))
+        info = states[key] or {}
+        commit = _native_commit(
+            entries,
+            info.get("message") or "FVS v1 snapshot",
+            _parse_timestamp(info.get("timestamp")),
+        )
+        commits.append(commit)
+        state_commits[str(key)] = commit["id"]
+    if not commits:
+        return {
+            "commits": [],
+            "branches": {"main": ""},
+            "head": {"type": "branch", "name": "main"},
+        }
+    active_raw = repo_config.get("id")
+    active = state_commits.get(str(active_raw), commits[-1]["id"])
+    return {
+        "commits": commits,
+        "branches": {"main": active},
+        "head": {"type": "branch", "name": "main"},
+    }
+
+
+def import_legacy_states(root, store_block, has_block):
+    """Import old Bottles states/states.yml snapshots without modifying them."""
+    from bottles.backend.utils import yaml
+
+    states_path = os.path.join(root, "states")
+    with open(os.path.join(states_path, "states.yml"), "r", encoding="utf-8") as source:
+        document = yaml.load(source) or {}
+    if not isinstance(document, dict):
+        raise ValueError("Invalid legacy states.yml")
+    states = document.get("States") or {}
+    if not isinstance(states, dict):
+        raise ValueError("Invalid legacy states list")
+    order = sorted(
+        states.keys(),
+        key=lambda key: (
+            (0, int(key)) if str(key).lstrip("-").isdigit() else (1, str(key))
+        ),
+    )
+    commits = []
+    for key in order:
+        info = states[key] or {}
+        state_drive = os.path.join(states_path, str(key), "drive_c")
+        entries = []
+        if os.path.isdir(state_drive):
+            for directory, dirs, filenames in os.walk(state_drive, followlinks=False):
+                for name in list(dirs):
+                    full_path = os.path.join(directory, name)
+                    if os.path.islink(full_path):
+                        dirs.remove(name)
+                        relative = "drive_c/" + os.path.relpath(
+                            full_path, state_drive
+                        ).replace(os.sep, "/")
+                        try:
+                            entry = _fs_entry(full_path, relative, store_block)
+                        except ValueError:
+                            entry = None
+                        if entry is not None:
+                            entries.append(entry)
+                for name in sorted(filenames):
+                    full_path = os.path.join(directory, name)
+                    relative = "drive_c/" + os.path.relpath(
+                        full_path, state_drive
+                    ).replace(os.sep, "/")
+                    try:
+                        entry = _fs_entry(full_path, relative, store_block)
+                    except ValueError:
+                        entry = None
+                    if entry is not None:
+                        entries.append(entry)
+        message = info.get("Message") or info.get("message") or "Legacy snapshot"
+        timestamp = _parse_timestamp(
+            info.get("Date")
+            or info.get("Timestamp")
+            or info.get("timestamp")
+            or info.get("Time")
+        )
+        commits.append(_native_commit(entries, message, timestamp))
+    if not commits:
+        return {
+            "commits": [],
+            "branches": {"main": ""},
+            "head": {"type": "branch", "name": "main"},
+        }
+    return {
+        "commits": commits,
+        "branches": {"main": commits[-1]["id"]},
+        "head": {"type": "branch", "name": "main"},
+    }

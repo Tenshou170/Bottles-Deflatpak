@@ -73,22 +73,18 @@ class VersioningManager:
         if os.path.exists(os.path.join(bottle_path, ".bottles-snapshots")):
             return False
 
-        # FVS2 repositories are imported lazily by FVSRepo on first access.
-        if os.path.exists(os.path.join(bottle_path, ".fvs2")):
+        # FVS2, FVS v1 and legacy states are imported lazily by FVSRepo on
+        # first access into .bottles-snapshots, so they do not need the
+        # destructive upgrade dialog.
+        if (
+            os.path.exists(os.path.join(bottle_path, ".fvs2"))
+            or os.path.exists(os.path.join(bottle_path, ".fvs"))
+            or os.path.exists(os.path.join(bottle_path, "states", "states.yml"))
+        ):
             return False
 
-        # Check for FVS v1
-        if os.path.exists(os.path.join(bottle_path, ".fvs")):
-            return True
-
-        # Check for absolute legacy (internal)
-        if os.path.exists(os.path.join(bottle_path, "states", "states.yml")):
-            return True
-
-        # Fallback to config flag if any (and FVS2 is NOT there yet)
-        return config.Versioning and not os.path.exists(
-            os.path.join(bottle_path, ".fvs2")
-        )
+        # Fallback to config flag if any
+        return bool(config.Versioning)
 
     def update_system(self, config: BottleConfig):
         return self.manager.update_config(config, "Versioning", False)
@@ -179,60 +175,40 @@ class VersioningManager:
         This function take all the states from the states.yml file
         of the given bottle and return them as a dict.
         """
-        if not self.needs_migration(config):
-            bottle_path = ManagerUtils.get_bottle_path(config)
-            empty_data = {
-                "state_id": None,
-                "states": {},
-                "branches": [],
-                "active_branch": "",
-                "dirty": False,
-                "changed_files": 0,
-            }
+        bottle_path = ManagerUtils.get_bottle_path(config)
+        empty_data = {
+            "state_id": None,
+            "states": {},
+            "branches": [],
+            "active_branch": "",
+            "dirty": False,
+            "changed_files": 0,
+        }
+        if not os.path.isdir(bottle_path):
+            return Result(status=False, data=empty_data)
+        try:
+            repo = FVSRepo(
+                repo_path=bottle_path,
+                use_compression=config.Parameters.versioning_compression,
+            )
+            if check_dirty:
+                repo.check_dirty(self.__get_patterns(config))
+        except FileNotFoundError:
             if not os.path.isdir(bottle_path):
                 return Result(status=False, data=empty_data)
-            try:
-                repo = FVSRepo(
-                    repo_path=bottle_path,
-                    use_compression=config.Parameters.versioning_compression,
-                )
-                if check_dirty:
-                    repo.check_dirty(self.__get_patterns(config))
-            except FileNotFoundError:
-                if not os.path.isdir(bottle_path):
-                    return Result(status=False, data=empty_data)
-                raise
-            return Result(
-                status=True,
-                message=_("States list retrieved successfully!"),
-                data={
-                    "state_id": repo.active_state_id,
-                    "states": repo.states,
-                    "branches": repo.branches,
-                    "active_branch": repo.active_branch,
-                    "dirty": repo.dirty,
-                    "changed_files": repo.changed_files,
-                },
-            )
-
-        bottle_path = ManagerUtils.get_bottle_path(config)
-        states = {}
-
-        try:
-            states_file = open("%s/states/states.yml" % bottle_path)
-            states_file_yaml = yaml.load(states_file)
-            states_file.close()
-            if states_file_yaml:
-                states = states_file_yaml.get("States", {})
-                logging.info(
-                    f"Found [{len(states)}] states for bottle: [{config.Name}]"
-                )
-            else:
-                logging.info(f"No states found for bottle: [{config.Name}]")
-        except (FileNotFoundError, yaml.YAMLError, AttributeError):
-            logging.info(f"No states found for bottle: [{config.Name}]")
-
-        return states
+            raise
+        return Result(
+            status=True,
+            message=_("States list retrieved successfully!"),
+            data={
+                "state_id": repo.active_state_id,
+                "states": repo.states,
+                "branches": repo.branches,
+                "active_branch": repo.active_branch,
+                "dirty": repo.dirty,
+                "changed_files": repo.changed_files,
+            },
+        )
 
     def set_state(
         self, config: BottleConfig, state_id: str | int, after: callable = None
@@ -380,6 +356,32 @@ class VersioningManager:
                 }
             )
         return cur_index
+
+    def prune_states(
+        self, config: BottleConfig, keep_last: int | None = None
+    ) -> Result:
+        bottle_path = ManagerUtils.get_bottle_path(config)
+        if not os.path.isdir(os.path.join(bottle_path, ".bottles-snapshots")):
+            return Result(
+                status=False,
+                message=_("No native snapshots are available for this bottle."),
+            )
+        try:
+            repo = FVSRepo(
+                repo_path=bottle_path,
+                use_compression=config.Parameters.versioning_compression,
+            )
+            removed = repo.prune(keep_last=keep_last)
+            return Result(
+                status=True,
+                message=_("Pruned {0} states and {1} unused blocks.").format(
+                    removed["removed_states"], removed["removed_blocks"]
+                ),
+                data=removed,
+            )
+        except Exception as e:
+            logging.error(f"Failed to prune FVS states: {e}")
+            return Result(status=False, message=str(e))
 
     def get_branches(self, config: BottleConfig) -> list:
         try:

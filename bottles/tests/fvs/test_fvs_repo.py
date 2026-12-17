@@ -329,3 +329,162 @@ def test_imports_zstandard_compressed_blocks(tmp_path):
     repo = FVSRepo(str(bottle))
     repo.restore_state(state_id)
     assert (bottle / "drive_c" / "data.bin").read_bytes() == data
+
+
+def test_imports_legacy_states_directory_without_deleting_source(tmp_path):
+    bottle = tmp_path / "bottle"
+    states = bottle / "states"
+    first = states / "0" / "drive_c" / "game.exe"
+    first.parent.mkdir(parents=True)
+    first.write_bytes(b"first legacy state")
+    second = states / "1" / "drive_c" / "game.exe"
+    second.parent.mkdir(parents=True)
+    second.write_bytes(b"second legacy state")
+    extra = states / "1" / "drive_c" / "new.txt"
+    extra.write_text("added later", encoding="utf-8")
+    (states / "states.yml").write_text(
+        "States:\n"
+        "  0:\n"
+        "    Message: First legacy\n"
+        "    Date: 100\n"
+        "  1:\n"
+        "    Message: Second legacy\n"
+        "    Date: 200\n",
+        encoding="utf-8",
+    )
+
+    repo = FVSRepo(str(bottle))
+
+    assert (bottle / ".bottles-snapshots").is_dir()
+    assert (states / "states.yml").is_file()
+    assert len(repo.states) == 2
+    messages = sorted(info["message"] for info in repo.states.values())
+    assert messages == ["First legacy", "Second legacy"]
+    assert repo.active_state_id is not None
+    (bottle / "drive_c").mkdir()
+    (bottle / "drive_c" / "game.exe").write_bytes(b"changed")
+    older = next(
+        state_id
+        for state_id, info in repo.states.items()
+        if info["message"] == "First legacy"
+    )
+    repo.restore_state(older)
+    assert (bottle / "drive_c" / "game.exe").read_bytes() == b"first legacy state"
+
+
+def test_imports_fvs_v1_repository_without_deleting_source(tmp_path):
+    import hashlib
+
+    bottle = tmp_path / "bottle"
+    meta = bottle / ".fvs"
+    first_data = b"fvs v1 first content"
+    second_data = b"fvs v1 second content"
+    first_sha = hashlib.sha1(first_data).hexdigest()
+    second_sha = hashlib.sha1(second_data).hexdigest()
+    blob_dir = meta / "data" / "g"
+    blob_dir.mkdir(parents=True)
+    (blob_dir / first_sha).write_bytes(first_data)
+    (blob_dir / second_sha).write_bytes(second_data)
+    write_json(
+        meta / "repo.json",
+        {
+            "id": 1,
+            "compression": False,
+            "states": {
+                "0": {"message": "v1 initial", "timestamp": 10},
+                "1": {"message": "v1 updated", "timestamp": 20},
+            },
+        },
+    )
+    write_json(
+        meta / "states" / "0" / "files.json",
+        {
+            "count": 1,
+            "added": {
+                first_sha: {
+                    "file_name": "game.exe",
+                    "sha1": first_sha,
+                    "relative_paths": ["drive_c/game.exe"],
+                }
+            },
+            "modified": {},
+            "removed": {},
+            "intact": {},
+        },
+    )
+    write_json(
+        meta / "states" / "1" / "files.json",
+        {
+            "count": 1,
+            "added": {},
+            "modified": {
+                second_sha: {
+                    "file_name": "game.exe",
+                    "sha1": second_sha,
+                    "relative_paths": ["drive_c/game.exe"],
+                }
+            },
+            "removed": {},
+            "intact": {},
+        },
+    )
+
+    repo = FVSRepo(str(bottle))
+
+    assert (bottle / ".bottles-snapshots").is_dir()
+    assert (meta / "repo.json").is_file()
+    assert sorted(info["message"] for info in repo.states.values()) == [
+        "v1 initial",
+        "v1 updated",
+    ]
+    older = next(
+        state_id
+        for state_id, info in repo.states.items()
+        if info["message"] == "v1 initial"
+    )
+    repo.restore_state(repo.active_state_id)
+    assert (bottle / "drive_c" / "game.exe").read_bytes() == second_data
+    repo.restore_state(older)
+    assert (bottle / "drive_c" / "game.exe").read_bytes() == first_data
+
+
+def test_prune_removes_old_states_and_unused_blocks(tmp_path):
+    bottle = tmp_path / "bottle"
+    bottle.mkdir()
+    repo = FVSRepo(str(bottle))
+    file_path = bottle / "drive_c" / "data.bin"
+    file_path.parent.mkdir(parents=True)
+    file_path.write_bytes(b"unique first state" * 100)
+    repo.commit("first")
+    repo._refresh()
+    first = repo.active_state_id
+    file_path.write_bytes(b"unique second state" * 100)
+    repo.commit("second")
+    repo._refresh()
+    second = repo.active_state_id
+    file_path.write_bytes(b"unique third state" * 100)
+    repo.commit("third")
+    repo._refresh()
+    third = repo.active_state_id
+    assert len({first, second, third}) == 3
+
+    result = repo.prune()
+
+    assert result["removed_states"] == 2
+    assert result["kept_states"] == 1
+    assert set(repo.states) == {third}
+    assert result["removed_blocks"] >= 1
+    assert repo.active_state_id == third
+
+    repo.create_branch("keep-old")
+    (bottle / "drive_c" / "data.bin").write_bytes(b"unique fourth state" * 100)
+    repo.commit("fourth")
+    repo._refresh()
+    repo.create_branch("keep-extra")
+    repo.checkout("keep-extra")
+    (bottle / "drive_c" / "data.bin").write_bytes(b"unique fifth state" * 100)
+    repo.commit("fifth")
+    repo._refresh()
+    result = repo.prune(keep_last=1)
+    # both branches and the active state are protected
+    assert result["removed_states"] == 0

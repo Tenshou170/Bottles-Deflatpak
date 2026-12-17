@@ -227,27 +227,19 @@ class VersioningView(Gtk.Box):
 
             def _fetch():
                 res = self.versioning_manager.list_states(config, check_dirty=False)
-                if not self.versioning_manager.needs_migration(config):
-                    if isinstance(res, Result) and not res.status:
-                        _sts = {}
-                        _act = active
-                        _brs = []
-                        _act_br = ""
-                        _changed_files = 0
-                    else:
-                        _act = res.data.get("state_id") if res.data else active
-                        _sts = res.data.get("states") if res.data else {}
-                        _brs = res.data.get("branches", []) if res.data else []
-                        _act_br = res.data.get("active_branch", "") if res.data else ""
-                        _changed_files = (
-                            res.data.get("changed_files", 0) if res.data else 0
-                        )
-                else:
-                    _sts = res
+                if isinstance(res, Result) and not res.status:
+                    _sts = {}
                     _act = active
                     _brs = []
                     _act_br = ""
                     _changed_files = 0
+                else:
+                    data = res.data if isinstance(res, Result) and res.data else {}
+                    _act = data.get("state_id") or active
+                    _sts = data.get("states", {})
+                    _brs = data.get("branches", [])
+                    _act_br = data.get("active_branch", "")
+                    _changed_files = data.get("changed_files", 0)
                 return _sts, _act, _brs, _act_br, False, _changed_files
 
             def _on_fetched(result, error):

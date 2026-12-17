@@ -19,7 +19,7 @@ from bottles.fvs.exceptions import (
     FVSNothingToRestore,
     FVSStateNotFound,
 )
-from bottles.fvs.legacy import import_fvs2
+from bottles.fvs.legacy import import_fvs1, import_fvs2, import_legacy_states
 
 logger = logging.getLogger(__name__)
 
@@ -165,12 +165,24 @@ class FVSRepo:
             self._import_fvs2()
             return
 
-        if os.path.exists(os.path.join(self._repo_path, ".fvs")) or os.path.exists(
-            os.path.join(self._repo_path, "states", "states.yml")
-        ):
-            logger.info(
-                "Legacy versioning detected, skipping native snapshot initialization"
-            )
+        if os.path.exists(os.path.join(self._repo_path, "states", "states.yml")):
+            try:
+                self._import_legacy_store(import_legacy_states, "states/states.yml")
+            except Exception as error:
+                logger.warning(
+                    "Could not import legacy snapshots from states/states.yml: %s",
+                    error,
+                )
+            return
+
+        if os.path.exists(os.path.join(self._repo_path, ".fvs")):
+            try:
+                self._import_legacy_store(import_fvs1, ".fvs")
+            except Exception as error:
+                logger.warning(
+                    "Could not import legacy FVS v1 snapshots from .fvs: %s",
+                    error,
+                )
             return
 
         self._initialize_native_store()
@@ -216,6 +228,9 @@ class FVSRepo:
                 shutil.rmtree(temporary)
 
     def _import_fvs2(self):
+        self._import_legacy_store(import_fvs2, LEGACY_DIR)
+
+    def _import_legacy_store(self, importer, source):
         temporary = tempfile.mkdtemp(
             prefix=".bottles-snapshots-import-",
             dir=self._repo_path,
@@ -243,7 +258,7 @@ class FVSRepo:
                 self._write_block_atomic(destination, encoded)
                 return block_id
 
-            imported = import_fvs2(
+            imported = importer(
                 self._repo_path,
                 store_block,
                 lambda block_id: os.path.exists(os.path.join(blocks, block_id)),
@@ -270,7 +285,7 @@ class FVSRepo:
                     "format": 1,
                     "block_size": self._block_size,
                     "compression": self._use_compression,
-                    "imported_from": LEGACY_DIR,
+                    "imported_from": source,
                 },
             )
             self._write_atomic(os.path.join(temporary, "lock"), b"")
@@ -919,6 +934,90 @@ class FVSRepo:
             }
             self.__changed_files = len(changed)
             self.__dirty = bool(changed)
+
+    def prune(self, keep_last=None):
+        """Delete states not reachable from refs and unreferenced blocks."""
+        if keep_last is not None:
+            if not isinstance(keep_last, int) or keep_last < 0:
+                raise ValueError("keep_last must be a non-negative integer")
+        with self._lock, self._commit_lock():
+            commits_dir = os.path.join(self._meta_path, "commits")
+            blocks_dir = os.path.join(self._meta_path, "blocks")
+            commits = {}
+            for filename in os.listdir(commits_dir):
+                if not filename.endswith(".json"):
+                    continue
+                state_id = filename[:-5]
+                if not self._is_state_id(state_id):
+                    raise ValueError(f"Invalid native snapshot file: {filename}")
+                commit = self._read_json(os.path.join(commits_dir, filename))
+                if (
+                    not isinstance(commit, dict)
+                    or commit.get("id") != state_id
+                    or not isinstance(commit.get("files"), list)
+                ):
+                    raise ValueError(f"Invalid native snapshot metadata: {filename}")
+                commits[state_id] = commit
+            keep = set()
+            refs_path = os.path.join(self._meta_path, "refs", "heads")
+            for name in os.listdir(refs_path):
+                if name.startswith("."):
+                    continue
+                self._validate_branch_name(name)
+                state_id = self._read_ref(name)
+                if state_id:
+                    if state_id not in commits:
+                        raise ValueError(
+                            f"Branch {name!r} points to a missing snapshot"
+                        )
+                    keep.add(state_id)
+            head = self._head()
+            active = self._active_id(head)
+            if active:
+                if active not in commits:
+                    raise ValueError("Native snapshot HEAD points to a missing state")
+                keep.add(active)
+            if keep_last is not None:
+                newest = sorted(
+                    commits,
+                    key=lambda state_id: (
+                        int(commits[state_id].get("time_utc", 0) or 0),
+                        int(commits[state_id].get("created_ns", 0) or 0),
+                        state_id,
+                    ),
+                    reverse=True,
+                )
+                keep.update(newest[:keep_last])
+            referenced_blocks = set()
+            for state_id in keep:
+                for entry in commits[state_id]["files"]:
+                    if not isinstance(entry, dict):
+                        raise ValueError("Invalid native snapshot file entry")
+                    for block_id in entry.get("blocks", []) or []:
+                        if self._is_state_id(block_id):
+                            referenced_blocks.add(block_id)
+            removed_states = 0
+            for state_id in sorted(set(commits) - keep):
+                os.remove(os.path.join(commits_dir, f"{state_id}.json"))
+                removed_states += 1
+            removed_blocks = 0
+            for name in os.listdir(blocks_dir):
+                if name.startswith(".") or not self._is_state_id(name):
+                    continue
+                if name in referenced_blocks:
+                    continue
+                path = os.path.join(blocks_dir, name)
+                if os.path.isfile(path) and not os.path.islink(path):
+                    os.unlink(path)
+                    removed_blocks += 1
+            self._sync_directory(commits_dir)
+            self._sync_directory(blocks_dir)
+        self._refresh()
+        return {
+            "removed_states": removed_states,
+            "removed_blocks": removed_blocks,
+            "kept_states": len(keep),
+        }
 
     @property
     def has_no_states(self) -> bool:
