@@ -244,3 +244,82 @@ def test_x_display_probe_terminates_a_stalled_helper(monkeypatch, tmp_path):
                 os.kill(int(pid), 0)
     finally:
         DisplayUtils.get_x_display.cache_clear()
+
+
+def test_wine32_readiness_reports_missing_loader(monkeypatch):
+    monkeypatch.setattr(health_module.os.path, "exists", lambda _path: False)
+    assert HealthChecker.check_wine32() is False
+
+    monkeypatch.setattr(
+        health_module.os.path,
+        "exists",
+        lambda path: path == "/usr/lib32/ld-linux.so.2",
+    )
+    assert HealthChecker.check_wine32() is True
+
+
+def test_sandbox_readiness_mentions_apparmor_userns_limit(monkeypatch):
+    monkeypatch.setattr(health_module.shutil, "which", lambda _tool: "/usr/bin/bwrap")
+    monkeypatch.setattr(
+        health_module.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(
+            returncode=1, stderr="bwrap: setting up uid map: Permission denied"
+        ),
+    )
+    checker = object.__new__(HealthChecker)
+    checker.is_apparmor_userns_restricted = staticmethod(lambda: True)
+
+    checker.check_sandbox_readiness()
+
+    assert checker.sandbox_usable is False
+    assert "apparmor_restrict_unprivileged_userns=0" in checker.sandbox_action
+
+
+def test_disk_readiness_warns_when_space_is_low():
+    checker = object.__new__(HealthChecker)
+    checker.disk = {"Free": 1024}
+    checker.check_disk_readiness()
+    assert checker.disk_sufficient is False
+    assert "Extra" not in checker.disk_action
+    assert "Free disk space" in checker.disk_action
+
+    checker.disk = {"Free": 10 * 1024 * 1024 * 1024}
+    checker.check_disk_readiness()
+    assert checker.disk_sufficient is True
+    assert checker.disk_action == ""
+
+
+def test_health_results_include_native_readiness_sections():
+    checker = object.__new__(HealthChecker)
+    checker.desktop = "GNOME"
+    checker.x11 = False
+    checker.x11_port = ""
+    checker.wayland = True
+    checker.gpus = {}
+    checker.vulkan = False
+    checker.kernel = "Linux"
+    checker.kernel_version = "6.0"
+    checker.disk = {}
+    checker.ram = {}
+    checker.bottles_envs = {}
+    checker.bubblewrap = True
+    checker.sandbox_usable = True
+    checker.sandbox_detail = "ok"
+    checker.sandbox_action = ""
+    checker.dbus_proxy = True
+    checker.wine32 = True
+    checker.disk_sufficient = True
+    checker.disk_detail = "ok"
+    checker.disk_action = ""
+    checker.umu_available = False
+    checker.umu_version = None
+    checker.umu_source = None
+    checker.umu_detail = "missing"
+    checker.umu_action = "Install umu-launcher"
+
+    readiness = checker.get_results()["Readiness"]
+
+    assert readiness["D-Bus filtering"]["available"] is True
+    assert readiness["Wine 32-bit support"]["available"] is True
+    assert readiness["Disk space"]["severity"] == "ok"

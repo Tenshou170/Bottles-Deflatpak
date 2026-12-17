@@ -99,6 +99,7 @@ class Bottles(Adw.Application):
         )
         self.__create_action("quit", self.__quit, ["<primary>q", "<primary>w"])
         self.__create_action("about", self.__show_about_dialog)
+        self.__create_action("health", self.__show_health_check)
         self.__create_action("import", self.__show_importer_view, ["<primary>i"])
         self.__create_action("journal", self.__show_journal, ["<primary>j"])
         self.__create_action("preferences", self.__show_preferences, ["<primary>comma"])
@@ -407,6 +408,40 @@ class Bottles(Adw.Application):
     def __on_journal_close(self, *_args):
         self.journal_window = None
         return False
+
+    def __show_health_check(self, *_args):
+        results = HealthChecker().get_results()
+        lines = []
+        for name, item in results.get("Readiness", {}).items():
+            if item.get("available"):
+                status = _("Ready")
+            elif item.get("severity") == "warning":
+                status = _("Warning")
+            else:
+                status = _("Info")
+            lines.append(f"{name}: {status}")
+            detail = item.get("detail")
+            if detail:
+                lines.append(f"  {detail}")
+            action = item.get("action")
+            if action:
+                lines.append(f"  {action}")
+            lines.append("")
+        body = Gtk.Label(label="\n".join(lines).strip())
+        body.set_wrap(True)
+        body.set_xalign(0)
+        body.set_selectable(True)
+        scroller = Gtk.ScrolledWindow()
+        scroller.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        scroller.set_min_content_height(260)
+        scroller.set_child(body)
+        dialog = Adw.AlertDialog.new(
+            _("System Check"),
+            _("Readiness of the native sandbox, runtime tools, and host support."),
+        )
+        dialog.set_extra_child(scroller)
+        dialog.add_response("close", _("Close"))
+        dialog.present(self.win)
 
     def __show_about_dialog(self, *_args):
         developers = [

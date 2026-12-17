@@ -60,6 +60,12 @@ class HealthChecker:
     sandbox_usable: bool = False
     sandbox_detail: str = ""
     sandbox_action: str = ""
+    apparmor_restrict: bool = False
+    dbus_proxy: bool = False
+    wine32: bool = False
+    disk_sufficient: bool = True
+    disk_detail: str = ""
+    disk_action: str = ""
     umu_available: bool = False
     umu_version: str | None = None
     umu_source: str | None = None
@@ -76,6 +82,7 @@ class HealthChecker:
         self.vulkan = VulkanUtils.check_support()
         self.glibc_min = is_glibc_min_available()
         self.bottles_envs = self.get_bottles_envs()
+        self.wine32 = self.check_wine32()
         self.check_tools()
         self.check_sandbox_readiness()
         self.check_umu_readiness()
@@ -91,12 +98,15 @@ class HealthChecker:
             "markdown",
             "xdpyinfo",
             "convert",  # ImageMagick
+            "xdg-dbus-proxy",
         ]
 
         for tool in tools:
             key = tool
             if tool == "convert":
                 key = "ImageMagick"
+            elif tool == "xdg-dbus-proxy":
+                key = "dbus_proxy"
             elif tool == "p7zip":
                 has_7z = bool(
                     shutil.which("7z")
@@ -119,13 +129,55 @@ class HealthChecker:
                 # Check for binaries
                 setattr(self, key, bool(shutil.which(tool)))
         self.disk = self.get_disk_data()
+        self.check_disk_readiness()
         self.ram = {"MemTotal": "n/a", "MemAvailable": "n/a"}
         self.get_ram_data()
+
+    @staticmethod
+    def check_wine32():
+        for path in (
+            "/lib/ld-linux.so.2",
+            "/lib32/ld-linux.so.2",
+            "/usr/lib32/ld-linux.so.2",
+            "/lib/i386-linux-gnu/ld-linux.so.2",
+            "/usr/lib/i386-linux-gnu/ld-linux.so.2",
+        ):
+            if os.path.exists(path):
+                return True
+        return False
+
+    @staticmethod
+    def is_apparmor_userns_restricted():
+        try:
+            with open(
+                "/proc/sys/kernel/apparmor_restrict_unprivileged_userns"
+            ) as source:
+                return source.read().strip() == "1"
+        except OSError:
+            return False
+
+    def check_disk_readiness(self):
+        free = self.disk.get("Free") if isinstance(self.disk, dict) else None
+        if not isinstance(free, int):
+            self.disk_sufficient = True
+            self.disk_detail = "Disk space could not be determined."
+            self.disk_action = ""
+            return
+        human = FileUtils.get_human_size(free)
+        required = 2 * 1024 * 1024 * 1024
+        self.disk_sufficient = free >= required
+        if self.disk_sufficient:
+            self.disk_detail = f"{human} free for snapshots and runtime data."
+            self.disk_action = ""
+        else:
+            self.disk_detail = f"Only {human} free. Snapshots need extra disk space."
+            self.disk_action = "Free disk space before creating snapshots."
 
     def check_sandbox_readiness(self):
         bwrap = shutil.which("bwrap")
         self.bubblewrap = bool(bwrap)
         self.sandbox_usable = False
+        self.apparmor_restrict = self.is_apparmor_userns_restricted()
         if not bwrap:
             self.sandbox_detail = "Bubblewrap is not available on PATH."
             self.sandbox_action = (
@@ -179,6 +231,13 @@ class HealthChecker:
             self.sandbox_action = (
                 "Check whether the system permits unprivileged user namespaces."
             )
+            if self.apparmor_restrict:
+                self.sandbox_detail = f"AppArmor restricts unprivileged user namespaces. {self.sandbox_detail}"
+                self.sandbox_action = (
+                    "Check whether the system permits unprivileged user namespaces. "
+                    "AppArmor restricts them on this system. Run: sudo sysctl -w "
+                    "kernel.apparmor_restrict_unprivileged_userns=0"
+                )
 
     def check_umu_readiness(self):
         try:
@@ -275,6 +334,7 @@ class HealthChecker:
                 "xdpyinfo": self.xdpyinfo,
                 "ImageMagick": self.ImageMagick,
                 "bubblewrap": self.bubblewrap,
+                "xdg-dbus-proxy": self.dbus_proxy,
                 "umu-launcher": self.umu_available,
             },
             "Readiness": {
@@ -286,6 +346,41 @@ class HealthChecker:
                     "detail": self.sandbox_detail,
                     "action": self.sandbox_action,
                     "applies_when": "A bottle's Dedicated Sandbox is enabled.",
+                },
+                "D-Bus filtering": {
+                    "available": self.dbus_proxy,
+                    "severity": "ok" if self.dbus_proxy else "info",
+                    "detail": (
+                        "The sandbox uses a filtered D-Bus proxy for portals."
+                        if self.dbus_proxy
+                        else "The sandbox exposes the host session bus because xdg-dbus-proxy is missing."
+                    ),
+                    "action": (
+                        ""
+                        if self.dbus_proxy
+                        else "Install xdg-dbus-proxy to filter session bus access."
+                    ),
+                    "applies_when": "A bottle's Dedicated Sandbox is enabled.",
+                },
+                "Wine 32-bit support": {
+                    "available": self.wine32,
+                    "severity": "ok" if self.wine32 else "warning",
+                    "detail": (
+                        "The 32-bit dynamic loader is available."
+                        if self.wine32
+                        else "The 32-bit dynamic loader was not found. 32-bit prefixes and Wine helpers may fail."
+                    ),
+                    "action": (
+                        ""
+                        if self.wine32
+                        else "Install 32-bit glibc support (for example libc6:i386 or glibc.i686)."
+                    ),
+                },
+                "Disk space": {
+                    "available": self.disk_sufficient,
+                    "severity": "ok" if self.disk_sufficient else "warning",
+                    "detail": self.disk_detail,
+                    "action": self.disk_action,
                 },
                 "UMU": {
                     "available": self.umu_available,
