@@ -6,6 +6,8 @@ bottles_sources = [
   'adaptive.py',
   'catalogs.py',
   'winecommand.py',
+  'wineenv.py',
+  'launchplan.py',
   'wineprogram.py',
   'uninstaller.py',
   'winecfg.py',

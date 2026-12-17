@@ -16,7 +16,7 @@ from bottles.backend.models.config import BottleConfig, BottleParams
 from bottles.backend.models.result import Result
 from bottles.backend.models.samples import Samples
 from bottles.backend.utils.manager import ManagerUtils
-from bottles.backend.wine import winecommand
+from bottles.backend.wine import winecommand, wineenv
 from bottles.backend.wine.executor import WineExecutor
 from bottles.backend.wine.winecommand import (
     WineCommand,
@@ -214,7 +214,7 @@ def test_identity_bridge_is_exposed_for_compatible_soda_runner(
     bottle.mkdir()
     env = WineEnv(clean=True)
     monkeypatch.setattr(
-        winecommand,
+        wineenv,
         "start_identity_bridge",
         lambda context: "/run/user/1000/bridge.sock",
     )
@@ -234,7 +234,7 @@ def test_identity_bridge_requires_runner_unixlib(tmp_path, monkeypatch):
         called = True
         return "/run/user/1000/bridge.sock"
 
-    monkeypatch.setattr(winecommand, "start_identity_bridge", start)
+    monkeypatch.setattr(wineenv, "start_identity_bridge", start)
     env = WineEnv(clean=True)
 
     apply_identity_bridge(env, "soda-11.0-23", str(tmp_path), str(tmp_path))
@@ -270,7 +270,7 @@ def test_fex_preferences_enable_bundled_soda_config(tmp_path, monkeypatch):
     config.write_text("{}")
     unixlib.touch()
     env = WineEnv(clean=True)
-    monkeypatch.setattr(winecommand, "get_host_architecture", lambda: "aarch64")
+    monkeypatch.setattr(wineenv, "get_host_architecture", lambda: "aarch64")
 
     apply_fex_preferences(env, "soda-11.0-7", str(runner))
 
@@ -290,7 +290,7 @@ def test_fex_preferences_preserve_user_overrides(tmp_path, monkeypatch):
     env = WineEnv(clean=True)
     env.add("FEX_APP_CONFIG", "/custom/config.json")
     env.add("FEX_APP_CONFIG_LOCATION", "/custom")
-    monkeypatch.setattr(winecommand, "get_host_architecture", lambda: "aarch64")
+    monkeypatch.setattr(wineenv, "get_host_architecture", lambda: "aarch64")
 
     apply_fex_preferences(env, "soda-11.0-7", str(runner))
 
