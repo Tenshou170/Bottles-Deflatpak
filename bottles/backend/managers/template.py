@@ -87,7 +87,7 @@ class TemplateManager:
         delattr(template_config, "Creation_Date")
         delattr(template_config, "Update_Date")
 
-        ignored = ["dosdevices", "states", ".fvs", "*.yml", ".*", "*.tmp"]
+        ignored = ["dosdevices", "states", ".fvs", ".fvs2", "*.yml", ".*", "*.tmp"]
 
         _path = os.path.join(Paths.templates, _uuid)
         logging.info("Copying files …")

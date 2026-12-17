@@ -701,9 +701,12 @@ class BackupManager:
         """
         Filter which excludes some unwanted files from the backup.
         """
-        if "dosdevices" in tarinfo.name:
+        parts = tarinfo.name.split("/")
+        if "dosdevices" in parts:
             return None
-        if "lsfg-vk" in tarinfo.name.split("/"):
+        if "lsfg-vk" in parts:
+            return None
+        if any(part in (".fvs", ".fvs2") for part in parts):
             return None
         return tarinfo
 
