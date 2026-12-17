@@ -67,10 +67,6 @@ msgstr "Se actualizează configurația Wine…"
 msgid "Wine config updated!"
 msgstr "Configurația Wine e actualizată!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Se pornește ca Flatpak, se creează dosarul într-un mediu izolat…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Se creează dosarul de utilizator…"
@@ -2430,10 +2426,6 @@ msgstr "Forțează _oprirea"
 msgid "This feature is unavailable on your system."
 msgstr "Această caracteristică nu e disponibilă pentru sistemul tău."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} Pentru a adăuga această caracteristică, pornește instalarea flatpak"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Acest nume de sticlă este deja utilizat."
@@ -2840,14 +2832,6 @@ msgstr "Folosește programe pentru Windows"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Migrare la Flatpak"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Act/Dez dialogul de migrare la Flatpak."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

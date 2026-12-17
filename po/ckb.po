@@ -68,10 +68,6 @@ msgstr "کۆنفیگی واین نوێ دەکرێتەوە…"
 msgid "Wine config updated!"
 msgstr "کۆنفیگی واین نوێ کرایەوە!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "کارکردن وەکو Flatpak ،sandboxing userdir…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Sandboxing userdir…"
@@ -2507,10 +2503,6 @@ msgstr ""
 msgid "This feature is unavailable on your system."
 msgstr "ئەم تایبتەمەندییە لەسەر سیستەمەکەی تۆ بەردەست نییە."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr ""
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr ""
@@ -2931,14 +2923,6 @@ msgstr "نەرمەکاڵای ویندۆز کارپێبکە"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "واین؛ویندۆز;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "گواستنەوەی فلاتپاک"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "کردنەوە و داخستنی دایەلۆگی گواستنەوەی فلاتپاک."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

@@ -66,10 +66,6 @@ msgstr "กำลังอัปเดตการตั้งค่า Wine…"
 msgid "Wine config updated!"
 msgstr "อัปเดตการตั้งค่า Wine แล้ว!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "กำลังรันด้วย Flatpak, แซนด์บอกซ์ไดเรกทอรีของผู้ใช้…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "กำลังแซนด์บอกซ์ไดเรกทอรีของผู้ใช้…"
@@ -2365,10 +2361,6 @@ msgstr "บังคับ_หยุด"
 msgid "This feature is unavailable on your system."
 msgstr "ไม่มีฟีเจอร์นี้ในระบบของคุณ"
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} ในการเพิ่มฟีเจอร์นี้ โปรดรันตัวติดตั้ง flatpak"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "ชื่อ bottle นี้ถูกใช้งานอยู่"
@@ -2766,14 +2758,6 @@ msgstr "รันซอฟต์แวร์วินโดวส์"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "การย้ายไป Flatpak"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "เปิดหรือปิดหน้าต่างการย้ายไป Flatpak"
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

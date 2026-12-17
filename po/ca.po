@@ -66,10 +66,6 @@ msgstr "S'està actualitzant la configuració de Wine…"
 msgid "Wine config updated!"
 msgstr "Configuració de Wine actualitzada!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "S'està executant com Flatpak, aïllant el directori d'usuari…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Aïllant el directori d'usuari…"
@@ -2430,10 +2426,6 @@ msgstr "_Parada forçada"
 msgid "This feature is unavailable on your system."
 msgstr "Aquesta funció no està disponible al vostre sistema."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} Per afegir aquesta funcionalitat, executa 'flatpak install'"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "El nom de l'ampolla ja està en ús."
@@ -2838,14 +2830,6 @@ msgstr "Executeu programari de Windows"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Migració de Flatpak"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Commuta el diàleg de migració de Flatpak."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

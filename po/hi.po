@@ -69,10 +69,6 @@ msgstr "Wine कॉन्फिग को अपडेट किया जा �
 msgid "Wine config updated!"
 msgstr "Wine कॉन्फिग अपडेट हो गया!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Flatpak के रूप में चल रहा है, सैंडबॉक्सिंग userdir…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "सैंडबॉक्सिंग userdir…"
@@ -2353,10 +2349,6 @@ msgstr ""
 msgid "This feature is unavailable on your system."
 msgstr "Gamemode या तो आपके सिस्टम पर उपलब्ध नहीं है या नहीं चल रहा है"
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr ""
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr ""
@@ -2761,14 +2753,6 @@ msgstr "चलाओ Windows का सॉफ्टवेयर "
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "फ्लैटपैक प्रवास"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "फ़्लैटपैक माइग्रेशन डायलॉग टॉगल करें।"
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

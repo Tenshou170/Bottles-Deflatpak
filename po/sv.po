@@ -66,10 +66,6 @@ msgstr "Wine-konfigurationen uppdateras…"
 msgid "Wine config updated!"
 msgstr "Wine-konfigurationen har uppdaterats!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Körs som Flatpak. Placerar användarkatalogen i sandlådan…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Placerar användarkatalogen i sandlådan…"
@@ -2406,10 +2402,6 @@ msgstr "Tvångsav_sluta"
 msgid "This feature is unavailable on your system."
 msgstr "Den här funktionen är inte tillgänglig på ditt system."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} Kör flatpak install för att lägga till funktionen"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Buteljnamnet används redan."
@@ -2816,14 +2808,6 @@ msgstr "Kör Windows-program"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Flatpak-migrering"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Visa eller dölj dialogrutan för Flatpak-migrering."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

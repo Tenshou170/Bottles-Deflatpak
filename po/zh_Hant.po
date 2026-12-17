@@ -66,10 +66,6 @@ msgstr "正在更新 Wine 設定檔…"
 msgid "Wine config updated!"
 msgstr "WINE 設定檔已更新！"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "在 Flatpak 環境執行，正將使用者目錄進行沙盒隔離…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "正將使用者目錄進行沙盒隔離…"
@@ -2314,10 +2310,6 @@ msgstr "強制_停止"
 msgid "This feature is unavailable on your system."
 msgstr "您的系統無法使用這個功能。"
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} 欲新增此功能，請執行flatpak install"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "此名稱已被使用。"
@@ -2714,14 +2706,6 @@ msgstr "執行 Windows 軟體"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Flatpak 遷移"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "觸發 Flatpak 遷移對話框。"
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

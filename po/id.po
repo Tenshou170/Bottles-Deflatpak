@@ -66,10 +66,6 @@ msgstr "Konfigurasi Wine sedang diperbarui…"
 msgid "Wine config updated!"
 msgstr "Konfigurasi Wine telah diperbarui!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Berjalan sebagai Flatpak, membuat berkas pengguna sebagai sandbox…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Mensandbox berkas pengguna…"
@@ -2415,10 +2411,6 @@ msgstr "Paksa Hentikan"
 msgid "This feature is unavailable on your system."
 msgstr "Fitur ini tidak tersedia di sistem Anda."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} Untuk menambahkan fitur ini, silakan jalankan flatpak install"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Nama bottles ini sudah digunakan."
@@ -2821,14 +2813,6 @@ msgstr "Jalankan Perangkat Lunak Windows"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Migrasi Flatpak"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Beralih dialog migrasi Flatpak."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

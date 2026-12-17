@@ -79,10 +79,6 @@ msgstr "An selyans Gwin yw ow nowedhi…"
 msgid "Wine config updated!"
 msgstr "Selyans Gwin nowedhys!"
 
-#: bottles/backend/managers/manager.py:1265
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Owth eksekutya avel Flatpak, ow synsi usyer restrenva…"
-
 #: bottles/backend/managers/manager.py:1267
 msgid "Sandboxing userdir…"
 msgstr "Ow synsi usyer restrenva…"
@@ -2359,10 +2355,6 @@ msgstr ""
 msgid "This feature is unavailable on your system."
 msgstr ""
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr ""
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr ""
@@ -2766,14 +2758,6 @@ msgstr "Eksekutya Medhelweyth Windows"
 
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
-msgstr ""
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr ""
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
 msgstr ""
 
 #: data/com.usebottles.bottles.gschema.xml:11

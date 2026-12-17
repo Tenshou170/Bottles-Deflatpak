@@ -66,10 +66,6 @@ msgstr "A Wine konfigurációjának frissítése…"
 msgid "Wine config updated!"
 msgstr "Wine konfiguráció frissítve!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Futtatás Flatpakként, felhasználói mappa homokozóba helyezése…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Felhasználó mappa homokozóba helyezése…"
@@ -2417,10 +2413,6 @@ msgstr "Erőltetett _megszakítás"
 msgid "This feature is unavailable on your system."
 msgstr "Ez a funkció nem érhető el a rendszerén."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} A funkció hozzáadásához, kérjük, futtassa ezt: flatpak install"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "A palacknév már használatban van."
@@ -2829,14 +2821,6 @@ msgstr "Windows szoftverek futtatása"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Flatpak átköltözés"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Flatpak átköltözés párbeszédpanel be-/kikapcsolása."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

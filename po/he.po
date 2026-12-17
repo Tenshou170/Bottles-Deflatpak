@@ -67,10 +67,6 @@ msgstr "תצורת Wine מתעדכנת…"
 msgid "Wine config updated!"
 msgstr "תצורת Wine עודכנה!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "מורץ בתור Flatpak, מבודד את ספריית המשתמש…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "מבודד את ספריית המשתמש…"
@@ -2373,10 +2369,6 @@ msgstr "כפיית _עצירה"
 msgid "This feature is unavailable on your system."
 msgstr "תכונה זו אינה זמינה במערכת שלך."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} כדי להוסיף תכונה זו, נא להריץ flatpak install"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "שם הבקבוק הזה כבר בשימוש."
@@ -2774,14 +2766,6 @@ msgstr "הרצת תוכנות Windows"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "‪wine;windows;‬"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "הגירת Flatpak"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "החלפת מצב הנראות של תיבת דו־השיח להגירת Flatpak."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

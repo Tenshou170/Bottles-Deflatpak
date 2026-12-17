@@ -66,10 +66,6 @@ msgstr "A configuración de Wine está actualizándose…"
 msgid "Wine config updated!"
 msgstr "Configuración de Wine actualizada!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Executando como Flatpak, illando o directorio de usuario…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Illando cartafol do usuario…"
@@ -2444,10 +2440,6 @@ msgstr ""
 msgid "This feature is unavailable on your system."
 msgstr ""
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr ""
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr ""
@@ -2862,14 +2854,6 @@ msgstr "Execute programas de Windows"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Migración desde Flatpak"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Troca o diálogo de migración de Flatpak."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

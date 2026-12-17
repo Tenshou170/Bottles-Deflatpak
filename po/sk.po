@@ -66,10 +66,6 @@ msgstr "Aktualizujem konfiguráciu Wine…"
 msgid "Wine config updated!"
 msgstr "Konfigurácia Wine bola aktualizovaná!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Spúšťam ako Flatpak, v sandboxe používateľa…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Konfigurujem sandbox pre priečinok používateľa…"
@@ -2412,10 +2408,6 @@ msgstr "Vynútiť za_stavenie"
 msgid "This feature is unavailable on your system."
 msgstr "Váš systém nedisponuje touto funkciou."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} pre pridanie tejto funkcie spustite flatpak install"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Takýto názov Fľaše sa už používa."
@@ -2824,14 +2816,6 @@ msgstr "Spúšťam softvér systému Windows"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Prechod na Flatpak"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Zapnúť/vypnúť dialógové okno Prechod na Flatpak."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

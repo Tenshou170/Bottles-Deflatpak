@@ -66,10 +66,6 @@ msgstr "ஒயின் கட்டமைப்பு புதுப்பி�
 msgid "Wine config updated!"
 msgstr "ஒயின் கட்டமைப்பு புதுப்பிக்கப்பட்டது!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Flatpak ஆக இயங்குகிறது, சாண்ட்பாக்சிங் பயனர்டிர்…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "சாண்ட்பாக்சிங் பயனர்டிர் …"
@@ -2385,10 +2381,6 @@ msgstr "கட்டாயப்படுத்தி _நிறுத்து"
 msgid "This feature is unavailable on your system."
 msgstr "இந்த அம்சம் உங்கள் கணினியில் இல்லை."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} இந்த அம்சத்தைச் சேர்க்க, தயவுசெய்து பிளாட்பேக் நிறுவலை இயக்கவும்"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "இந்த பாட்டில் பெயர் ஏற்கனவே பயன்பாட்டில் உள்ளது."
@@ -2792,14 +2784,6 @@ msgstr "விண்டோஸ் மென்பொருளை இயக்க�
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "ஒயின்;விண்டோஸ்;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "பிளாட்பாக் இடம்பெயர்வு"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "பிளாட்பாக் இடம்பெயர்வு உரையாடலை நிலைமாற்று."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

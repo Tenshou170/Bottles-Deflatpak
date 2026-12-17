@@ -73,10 +73,6 @@ msgstr "Tawila n Wine tettwaleqqem…"
 msgid "Wine config updated!"
 msgstr "Tawila n Wine yettwaleqqem!"
 
-#: bottles/backend/managers/manager.py:1265
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Aselkem am Flatpak, aɛzel n ukaram n useqdac deg tnaka n ijdi…"
-
 #: bottles/backend/managers/manager.py:1267
 msgid "Sandboxing userdir…"
 msgstr "Aɛzel n ukaram n useqdac deg tnaka n ijdi…"
@@ -2349,10 +2345,6 @@ msgstr "Ḥettem a_seḥbes"
 msgid "This feature is unavailable on your system."
 msgstr "Tamahilt-a ur tewjid ara deg unagraw-ik·im."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} Iwakken ad ternuḍ tamahilt-agi, ttxil-k·m selkem asbeddi flatpak"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Isem-agi n tqerɛet yettwaseqdec yakan."
@@ -2766,14 +2758,6 @@ msgstr "Selkem aseɣẓan n Windows"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Inig Flatpak"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Qluqel tankult n udiwenni n yinig Flatpack."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

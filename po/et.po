@@ -66,10 +66,6 @@ msgstr "Wine'i seadistused on uuendamisel…"
 msgid "Wine config updated!"
 msgstr "Wine'i seadistused on uuendatud!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Käivitusime Flatpakina, pruugime kasutaja kausta puhul aedikkäitust…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Käivitame kasutaja kausta aedikkäitust…"
@@ -2419,10 +2415,6 @@ msgstr "Peata _sundkorras"
 msgid "This feature is unavailable on your system."
 msgstr "See funktsionaalsus pole sinu süsteemis saadaval."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} Selle funktsionaalsuse lisamiseks palun käivita „flatpak install“"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Selline pudeli nimi on juba kasutusel."
@@ -2834,14 +2826,6 @@ msgstr "Käivita Windowsi tarkvara"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;proton;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Üleviimine Flatpakile"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Näita või peida Flatpakile üleviimise vaade."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

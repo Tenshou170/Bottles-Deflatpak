@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# build.sh — native Meson build helper for Bottles-Deflatpak
+# build.sh — native Meson build helper for Bottles Native+
 # Mirrors what build-packages.sh does but keeps the build tree for
 # incremental rebuilds and development use.
 set -euo pipefail
@@ -9,7 +9,7 @@ PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 BUILD_DIR="${PROJECT_DIR}/build"
 PREFIX="${PREFIX:-/usr}"
 
-echo "==> Configuring Bottles-Deflatpak"
+echo "==> Configuring Bottles Native+"
 echo "    Project : ${PROJECT_DIR}"
 echo "    Build   : ${BUILD_DIR}"
 echo "    Prefix  : ${PREFIX}"

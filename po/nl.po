@@ -66,10 +66,6 @@ msgstr "Wine-configuratie wordt bijgewerkt…"
 msgid "Wine config updated!"
 msgstr "Wine-configuratie bijgewerkt!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Als Flatpak uitvoeren, gebruikersmap in een zandbak verwerken…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Gebruikersmap in een zandbak verwerken…"
@@ -2429,10 +2425,6 @@ msgstr "Geforceerd _stoppen"
 msgid "This feature is unavailable on your system."
 msgstr "Deze functie is niet beschikbaar op uw systeem."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} Om deze functie toe te voegen voert u ‘flatpak install’ uit"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Deze bottle-naam is al in gebruik."
@@ -2839,14 +2831,6 @@ msgstr "Voer Windows-software uit"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Flatpak-migratie"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Schakel het Flatpak-migratiedialoogvenster in."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

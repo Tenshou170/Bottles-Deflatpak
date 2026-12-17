@@ -66,10 +66,6 @@ msgstr "پیکربندی Wine در حال بروزرسانی است…"
 msgid "Wine config updated!"
 msgstr "پیکربندی Wine بروزرسانی شد!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "در حال اجرا به عنوان فلت‌پک، سند‌باکس کردن userdir…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "گودال ماسه سازی از شاخهٔ کاربری…"
@@ -2286,10 +2282,6 @@ msgstr "توقّف _اجباری"
 msgid "This feature is unavailable on your system."
 msgstr ""
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr ""
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr ""
@@ -2677,14 +2669,6 @@ msgstr "اجرای نرم‌افزارهای ویندوزی"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "bottles;wine;windows;واین;ویندوز;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "مهاجرت فلت‌پک"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "تغییر وضعیت گفت‌وگوی مهاحرت فلت‌پک."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

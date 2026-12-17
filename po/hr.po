@@ -67,10 +67,6 @@ msgstr "Wine konfiguracija se aktualizira …"
 msgid "Wine config updated!"
 msgstr "Wine konfiguracija je aktualizirana!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Pokretanje kao Flatpak, postavljanje testne korisničke mape …"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Postavljanje testne korisničke mape …"
@@ -2397,10 +2393,6 @@ msgstr "_Prisili prekid"
 msgid "This feature is unavailable on your system."
 msgstr "Ova funkcija nije dostupna na tvom sustavu."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} Za dodavanje ove funkcije pokreni flatpak instalaciju"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Ime butelje se već koristi."
@@ -2806,14 +2798,6 @@ msgstr "Pokreći Windows softver"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Flatpak migracija"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Uključi/isključi dijalog za Flatpak migraciju."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

@@ -70,11 +70,6 @@ msgstr "Oppsett"
 msgid "Wine config updated!"
 msgstr "Oppsett"
 
-#: bottles/backend/managers/manager.py:1207
-#, fuzzy
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Kjører som Flatpak. Oppretter sandkasse-mapper…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Sandbokser brukermappe…"
@@ -2537,10 +2532,6 @@ msgid "This feature is unavailable on your system."
 msgstr ""
 "Spillmodus er enten ikke tilgjengelig på systemet ditt, eller kjører ikke."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr ""
-
 #: bottles/frontend/views/bottle_preferences.py:246
 #, fuzzy
 msgid "This bottle name is already in use."
@@ -2963,15 +2954,6 @@ msgstr "Kjør Windows-programvare"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "WINE;Windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Flatpak-migrasjon"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-#, fuzzy
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Skru av/på Flatpak-migrasjonsdialogen."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

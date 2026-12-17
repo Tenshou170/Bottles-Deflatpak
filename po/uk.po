@@ -67,10 +67,6 @@ msgstr "Конфігурація Wine оновлюється…"
 msgid "Wine config updated!"
 msgstr "Конфігурацію Wine оновлено!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Запущено через Flatpak, ізолювання користувацького каталогу…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Ізолювання користувацького каталогу…"
@@ -2409,10 +2405,6 @@ msgstr "Примусово _зупинити"
 msgid "This feature is unavailable on your system."
 msgstr "Ця функція недоступна у вашій системі."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} Щоби додати цю функцію, виконайте команду flatpak install"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Ця назва пляшки вже використовується."
@@ -2821,14 +2813,6 @@ msgstr "Запуск застосунків Windows"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Міграція Flatpak"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Перемкнути діалог міграції Flatpak."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"

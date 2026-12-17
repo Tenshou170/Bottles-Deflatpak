@@ -67,10 +67,6 @@ msgstr "Wine konfiqi yenilənir…"
 msgid "Wine config updated!"
 msgstr "Wine konfigi yeniləndi!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr "Flatpak olaraq işləyir, istifadəçi qovluğu qorunaqlı hala gətirilir…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "İstifadəçi qovluğu qorunaqlı hala gətirilir…"
@@ -2314,10 +2310,6 @@ msgstr ""
 msgid "This feature is unavailable on your system."
 msgstr ""
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr ""
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr ""
@@ -2704,14 +2696,6 @@ msgstr ""
 
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
-msgstr ""
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr ""
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
 msgstr ""
 
 #: data/com.usebottles.bottles.gschema.xml:11

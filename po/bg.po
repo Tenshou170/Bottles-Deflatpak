@@ -66,12 +66,6 @@ msgstr "Конфигурацията на „Wine“ се обновява…"
 msgid "Wine config updated!"
 msgstr "Конфигурацията на „Wine“ е обновена!"
 
-#: bottles/backend/managers/manager.py:1207
-msgid "Running as Flatpak, sandboxing userdir…"
-msgstr ""
-"Изпълнява се като „Flatpak“, вкарване на потребителската директория в "
-"пясъчника…"
-
 #: bottles/backend/managers/manager.py:1209
 msgid "Sandboxing userdir…"
 msgstr "Вкарване на потребителската директория в пясъчника…"
@@ -2412,10 +2406,6 @@ msgstr "_Принудително спиране"
 msgid "This feature is unavailable on your system."
 msgstr "Тази функция не е налична за Вашата система."
 
-#: bottles/frontend/views/bottle_preferences.py:196
-msgid "{} To add this feature, please run flatpak install"
-msgstr "{} За да добавите тази функция, моля изпълнете „flatpak install“"
-
 #: bottles/frontend/views/bottle_preferences.py:246
 msgid "This bottle name is already in use."
 msgstr "Наименованието на бутилката вече се използва."
@@ -2824,14 +2814,6 @@ msgstr "Използвайте софтуер за „Windows“"
 #: data/com.usebottles.bottles.desktop.in.in:13
 msgid "wine;windows;"
 msgstr "wine;windows;"
-
-#: data/com.usebottles.bottles.gschema.xml:6
-msgid "Flatpak migration"
-msgstr "Миграция от „Flatpak“"
-
-#: data/com.usebottles.bottles.gschema.xml:7
-msgid "Toggle the Flatpak migration dialog."
-msgstr "Превключва диалога за миграция от „Flatpak“."
 
 #: data/com.usebottles.bottles.gschema.xml:11
 msgid "Dark theme"
