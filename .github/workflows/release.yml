@@ -154,7 +154,7 @@ jobs:
           VERSION=$(grep -oP "version: '\K[^']+" meson.build | head -1)
           cp packaging/aur/PKGBUILD .
           # Use local source files for the build
-          tar -h --exclude=.git --transform "s|^|Bottles-Native-Plus-${VERSION}/|" -czf /tmp/bottles-v${VERSION}.tar.gz .
+          tar -h --exclude=.git --transform "s|^|bottles-native-plus-${VERSION}/|" -czf /tmp/bottles-v${VERSION}.tar.gz .
           mv /tmp/bottles-v${VERSION}.tar.gz .
 
           # Update PKGBUILD for local build

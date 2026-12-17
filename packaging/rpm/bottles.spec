@@ -18,7 +18,9 @@ BuildArch:      noarch
 
 BuildRequires:  desktop-file-utils
 BuildRequires:  libappstream-glib
+BuildRequires:  gettext
 BuildRequires:  meson
+BuildRequires:  ninja-build
 BuildRequires:  python3-devel
 BuildRequires:  pkgconfig(glib-2.0)
 BuildRequires:  pkgconfig(gtk4)
@@ -40,7 +42,6 @@ Requires:       libportal-gtk4
 Requires:       libzstd
 Requires:       bubblewrap              %dnl # needed for native sandboxing
 Requires:       xdg-dbus-proxy          %dnl # filtered session bus for the native sandbox
-Requires:       umu-launcher            %dnl # needed for UMU support
 
 # Use `generate_requires.sh` to generate Python runtime dependencies
 # using upstream's `requirements.txt`, which is included in the tarball,
@@ -76,6 +77,7 @@ Recommends:     vulkan-loader
 # Optional dependencies that will provide extra features in Bottles
 # when installed.
 Recommends:     gamemode
+Recommends:     umu-launcher            %dnl # optional UMU support
 Recommends:     gamescope
 Recommends:     mangohud
 # Since this pulls in OBS Studio and is not generally required for gaming

@@ -2,7 +2,6 @@
 # Contributor/Modifications: Tenshou Kurosaki <https://github.com/Tenshou170/bottles-native-plus>
 
 pkgname=bottles-native-plus
-_pkgname=Bottles-Native-Plus
 pkgver=67.12
 pkgrel=2
 pkgdesc='Easily manage Wine and Proton prefixes (native fork without Flatpak)'
@@ -62,6 +61,7 @@ optdepends=(
 )
 makedepends=(
   blueprint-compiler
+  gettext
   meson
   ninja
 )
@@ -73,12 +73,12 @@ prepare() {
 }
 
 build() {
-  cd "${srcdir}/${_pkgname}-${pkgver}"
+  cd "${srcdir}/${pkgname}-${pkgver}"
   meson setup --prefix='/usr' build
   ninja -C build
 }
 
 package() {
-  cd "${srcdir}/${_pkgname}-${pkgver}"
+  cd "${srcdir}/${pkgname}-${pkgver}"
   DESTDIR="${pkgdir}" ninja -C build install
 }
