@@ -1124,3 +1124,15 @@ def test_program_paths_support_windows_case_and_offline_drives(tmp_path):
 )
 def test_unresolved_program_paths_are_left_to_wine(path):
     assert ManagerUtils.program_exists(BottleConfig(), path) is None
+
+
+def test_resolve_portal_path_leaves_plain_host_paths_unchanged(monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise AssertionError("plain host paths must not touch the portal")
+
+    monkeypatch.setattr(ManagerUtils, "get_portal_host_path", fail)
+
+    path = "/home/user/Games/setup.exe"
+
+    assert ManagerUtils.resolve_portal_path(path) == path
+    assert ManagerUtils.is_portal_document_path(path) is False
