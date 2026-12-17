@@ -39,6 +39,7 @@ from bottles.backend.dlls.nvapi import NVAPIComponent
 from bottles.backend.dlls.vkd3d import VKD3DComponent
 from bottles.backend.globals import Paths
 from bottles.backend.logger import Logger
+from bottles.backend.managers.cache import CacheManager
 from bottles.backend.managers.component import ComponentManager
 from bottles.backend.managers.data import DataManager, UserDataKeys
 from bottles.backend.managers.dependency import DependencyManager
@@ -156,6 +157,7 @@ class Manager(metaclass=Singleton):
         # common variables
         self.is_cli = is_cli
         self.settings = g_settings or GSettingsStub
+        self.cache_manager = CacheManager(self.check_app_dirs, self.settings)
         # The CLI used to be wired offline unconditionally, which left the
         # component catalog empty and made bottle creation fail when nothing was
         # cached locally. Honor the actual force-offline setting instead, so the
@@ -615,97 +617,22 @@ class Manager(metaclass=Singleton):
         return None
 
     def __clear_temp(self, force: bool = False):
-        """Clears the temp directory if user setting allows it. Use the force
-        parameter to force clearing the directory.
-        """
-        if self.settings.get_boolean("temp") or force:
-            try:
-                shutil.rmtree(Paths.temp)
-                os.makedirs(Paths.temp, exist_ok=True)
-                logging.info("Temp directory cleaned successfully!")
-            except FileNotFoundError:
-                self.check_app_dirs()
+        self.cache_manager.clear_temp(force)
 
     def get_cache_details(self) -> dict:
-        self.check_app_dirs()
-        file_utils = FileUtils()
-
-        temp_size_bytes = file_utils.get_path_size(Paths.temp, human=False)
-        templates = []
-        templates_size_bytes = 0
-
-        for template in TemplateManager.get_templates():
-            template_uuid = template.get("uuid", "")
-            template_path = os.path.join(Paths.templates, template_uuid)
-
-            size_bytes = file_utils.get_path_size(template_path, human=False)
-            templates_size_bytes += size_bytes
-
-            templates.append(
-                {
-                    "uuid": template_uuid,
-                    "env": template.get("env", ""),
-                    "created": template.get("created", ""),
-                    "size": file_utils.get_human_size(size_bytes),
-                    "size_bytes": size_bytes,
-                }
-            )
-
-        total_size_bytes = temp_size_bytes + templates_size_bytes
-
-        return {
-            "temp": {
-                "path": Paths.temp,
-                "size": file_utils.get_human_size(temp_size_bytes),
-                "size_bytes": temp_size_bytes,
-            },
-            "templates": templates,
-            "templates_size": file_utils.get_human_size(templates_size_bytes),
-            "templates_size_bytes": templates_size_bytes,
-            "total_size": file_utils.get_human_size(total_size_bytes),
-            "total_size_bytes": total_size_bytes,
-        }
+        return self.cache_manager.get_cache_details()
 
     def clear_temp_cache(self) -> Result[None]:
-        try:
-            self.__clear_temp(force=True)
-        except Exception as ex:
-            logging.error(f"Failed to clear temp cache: {ex}")
-            return Result(False, message=str(ex))
-
-        return Result(True)
+        return self.cache_manager.clear_temp_cache()
 
     def clear_template_cache(self, template_uuid: str) -> Result[None]:
-        self.check_app_dirs()
-        try:
-            TemplateManager.delete_template(template_uuid)
-        except Exception as ex:
-            logging.error(f"Failed to clear template cache: {ex}")
-            return Result(False, message=str(ex))
-
-        return Result(True)
+        return self.cache_manager.clear_template_cache(template_uuid)
 
     def clear_templates_cache(self) -> Result[None]:
-        self.check_app_dirs()
-        try:
-            for template in TemplateManager.get_templates():
-                TemplateManager.delete_template(template.get("uuid", ""))
-        except Exception as ex:
-            logging.error(f"Failed to clear templates cache: {ex}")
-            return Result(False, message=str(ex))
-
-        return Result(True)
+        return self.cache_manager.clear_templates_cache()
 
     def clear_all_caches(self) -> Result[None]:
-        temp_result = self.clear_temp_cache()
-        if not temp_result.ok:
-            return temp_result
-
-        templates_result = self.clear_templates_cache()
-        if not templates_result.ok:
-            return templates_result
-
-        return Result(True)
+        return self.cache_manager.clear_all_caches()
 
     def update_bottles(self, silent: bool = False):
         """Checks for new bottles and update the list view."""
