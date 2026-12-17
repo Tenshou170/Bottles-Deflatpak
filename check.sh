@@ -7,8 +7,8 @@
 # environments are cached by pre-commit under ~/.cache/pre-commit.
 #
 # Usage:
-#   ./check.sh              # run every hook on every file
-#   ./check.sh --fix        # same, then re-run once so autofixes settle
+#   ./check.sh              # run every hook, re-running once after autofixes
+#   ./check.sh --fix        # accepted for compatibility (autofix is default)
 #   ./check.sh --all        # accepted for compatibility (all files are default)
 #
 # Hook versions (ruff, mypy, their stubs) live in .pre-commit-config.yaml, so
@@ -17,10 +17,9 @@
 
 set -euo pipefail
 
-FIX_MODE=0
 for arg in "$@"; do
     case "$arg" in
-        --fix) FIX_MODE=1 ;;
+        --fix) ;; # autofix pass is always enabled
         --all) ;; # all files are always checked
         -h | --help)
             sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
@@ -76,11 +75,12 @@ run_hooks() {
 STATUS=0
 run_hooks || STATUS=$?
 
-if [ "$STATUS" -ne 0 ] && [ "$FIX_MODE" -eq 1 ]; then
-    # Hooks that can autofix (ruff --fix, ruff-format, eof-fixer, ...) have
-    # already rewritten files; run once more to report the settled state.
+if [ "$STATUS" -ne 0 ]; then
+    # Formatting hooks (ruff --fix, ruff-format, eof-fixer, ...) apply their
+    # changes directly and then return non-zero because files changed. Run
+    # once more so the exit status reflects the settled tree.
     echo ""
-    echo "==> Autofix pass changed files; re-running hooks ..."
+    echo "==> Hooks may have applied formatting fixes; re-running hooks ..."
     STATUS=0
     run_hooks || STATUS=$?
 fi
@@ -93,9 +93,6 @@ if [ "$STATUS" -eq 0 ]; then
 else
     echo "============================================="
     echo "  One or more checks FAILED. See output above."
-    if [ "$FIX_MODE" -eq 0 ]; then
-        echo "  Some hooks autofix in place; re-run with --fix or commit the changes."
-    fi
     echo "============================================="
 fi
 
