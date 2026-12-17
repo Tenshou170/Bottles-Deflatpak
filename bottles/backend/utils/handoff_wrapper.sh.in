@@ -212,7 +212,15 @@ find_host_xdg_open() {
     done
     unset IFS
     # Absolute fallbacks for a wiped or hostile PATH.
-    for p in /usr/bin/xdg-open /usr/local/bin/xdg-open /bin/xdg-open; do
+    for p in /usr/bin/xdg-open /usr/local/bin/xdg-open /bin/xdg-open \
+        /run/current-system/sw/bin/xdg-open /run/wrappers/bin/xdg-open; do
+        if [ -x "$p" ] && ! [ "$p" -ef "$0" ]; then
+            printf '%s' "$p"
+            return
+        fi
+    done
+    for p in "${HOME:-}/.nix-profile/bin/xdg-open" \
+        "/etc/profiles/per-user/${USER:-}/bin/xdg-open"; do
         if [ -x "$p" ] && ! [ "$p" -ef "$0" ]; then
             printf '%s' "$p"
             return
@@ -222,7 +230,8 @@ find_host_xdg_open() {
 
 CLEAN_PATH=""
 IFS=':'
-for base in $PATH /usr/local/bin /usr/bin /bin /usr/local/sbin /usr/sbin /sbin; do
+for base in $PATH /usr/local/bin /usr/bin /bin /usr/local/sbin /usr/sbin /sbin \
+    /run/current-system/sw/bin /run/wrappers/bin; do
     [ "$base" = "$SELF_DIR" ] && continue
     [ -d "$base" ] || continue
     case ":$CLEAN_PATH:" in
@@ -235,6 +244,17 @@ for base in $PATH /usr/local/bin /usr/bin /bin /usr/local/sbin /usr/sbin /sbin; 
     fi
 done
 unset IFS
+for base in "${HOME:-}/.nix-profile/bin" "/etc/profiles/per-user/${USER:-}/bin"; do
+    [ -d "$base" ] || continue
+    case ":$CLEAN_PATH:" in
+        *":$base:"*) continue ;;
+    esac
+    if [ -z "$CLEAN_PATH" ]; then
+        CLEAN_PATH="$base"
+    else
+        CLEAN_PATH="$CLEAN_PATH:$base"
+    fi
+done
 export PATH="$CLEAN_PATH"
 
 HOST_XDG_OPEN="$(find_host_xdg_open)"

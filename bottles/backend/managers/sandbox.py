@@ -304,6 +304,7 @@ class SandboxManager:
             "/nix/var/nix/profiles",
             "/run/current-system",
             "/run/booted-system",
+            "/run/wrappers",
             "/etc/profiles/per-user",
             "/etc/static",
         ]:

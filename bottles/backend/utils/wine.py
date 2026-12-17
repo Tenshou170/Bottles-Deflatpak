@@ -487,8 +487,10 @@ class WineUtils:
             "/usr/bin/wine",
             "/usr/local/bin/wine",
             "/run/current-system/sw/bin/wine",
+            "/run/wrappers/bin/wine",
             os.path.expanduser("~/.nix-profile/bin/wine"),
             os.path.expanduser("~/.local/state/nix/profiles/profile/bin/wine"),
+            f"/etc/profiles/per-user/{os.environ.get('USER', '')}/bin/wine",
         ]:
             if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
                 return candidate

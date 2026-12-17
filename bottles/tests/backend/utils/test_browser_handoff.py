@@ -60,6 +60,13 @@ def test_wrapper_respects_bottles_sandbox_flag():
     assert "BOTTLES_SANDBOX" in content
 
 
+def test_wrapper_includes_nixos_host_fallbacks():
+    content = handoff.build_browser_handoff_wrapper()
+    assert "/run/current-system/sw/bin/xdg-open" in content
+    assert "/run/wrappers/bin" in content
+    assert ".nix-profile/bin" in content
+
+
 def test_desktop_file_registers_every_callback_scheme():
     desktop = (
         Path(__file__).resolve().parents[4]
