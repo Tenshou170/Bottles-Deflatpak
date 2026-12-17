@@ -1829,7 +1829,7 @@ def test_dedicated_sandbox_uses_selected_runtime_path(
         lambda _runner: str(runner_path),
     )
     monkeypatch.setattr(
-        "bottles.backend.wine.winecommand.ManagerUtils.resolve_portal_path",
+        "bottles.backend.wine.winecommand.handoff.resolve_portal_path",
         lambda path: path,
     )
     monkeypatch.setattr(
@@ -1966,11 +1966,11 @@ def test_dedicated_sandbox_shares_forwarded_document_read_write(monkeypatch, tmp
         lambda _runner: "sys-wine",
     )
     monkeypatch.setattr(
-        "bottles.backend.wine.winecommand.ManagerUtils.resolve_portal_path",
+        "bottles.backend.wine.winecommand.handoff.resolve_portal_path",
         lambda path: path,
     )
     monkeypatch.setattr(
-        "bottles.backend.wine.winecommand.ManagerUtils.is_portal_document_path",
+        "bottles.backend.wine.winecommand.handoff.is_portal_document_path",
         lambda path: path in (document, command_document),
     )
 

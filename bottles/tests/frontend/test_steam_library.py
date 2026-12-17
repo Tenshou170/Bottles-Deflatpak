@@ -146,7 +146,7 @@ def test_add_entry_reports_portal_success(monkeypatch):
         kwargs["callback"](Result(True, {"method": "portal"}))
 
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "create_desktop_entry",
         create_desktop_entry,
     )
@@ -215,17 +215,17 @@ def test_program_widget_switches_desktop_entry_action(monkeypatch):
         lambda task_func, callback, **kwargs: callback(task_func(**kwargs), None),
     )
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "extract_icon",
         lambda **_kwargs: "com.usebottles.bottles-program",
     )
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "has_desktop_entry",
         lambda _config, _program: True,
     )
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "remove_desktop_entry",
         lambda _config, _program: True,
     )
@@ -268,7 +268,7 @@ def test_add_entry_warns_after_manual_fallback(monkeypatch):
         )
 
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "create_desktop_entry",
         create_desktop_entry,
     )
@@ -292,7 +292,7 @@ def test_add_entry_warns_after_manual_fallback_failure(monkeypatch):
         kwargs["callback"](Result(False, {"method": "manual", "paths": []}))
 
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "create_desktop_entry",
         create_desktop_entry,
     )
@@ -405,7 +405,7 @@ def test_steam_program_can_be_added_to_library(monkeypatch):
     monkeypatch.setattr(program_module, "LibraryManager", LibraryManager)
     monkeypatch.setattr(program_module, "RunAsync", run_async)
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "extract_icon",
         lambda *_args: pytest.fail("Steam games do not use Wine executable icons"),
     )
@@ -461,7 +461,7 @@ def test_regular_program_library_entry_is_unchanged(monkeypatch):
     monkeypatch.setattr(program_module, "LibraryManager", LibraryManager)
     monkeypatch.setattr(program_module, "RunAsync", run_async)
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "extract_icon",
         lambda *_args: "example-icon",
     )
@@ -522,7 +522,7 @@ def test_library_waits_for_program_icon_extraction(monkeypatch, tmp_path):
     monkeypatch.setattr(program_module, "LibraryManager", LibraryManager)
     monkeypatch.setattr(program_module, "RunAsync", run_async)
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "extract_icon",
         lambda *_args: pytest.fail("The completed icon job must be reused"),
     )
@@ -599,7 +599,7 @@ def test_uninstall_program_refreshes_cached_programs(monkeypatch):
         lambda task_func, callback, **_kwargs: callback(None, False),
     )
     monkeypatch.setattr(
-        program_module.ManagerUtils,
+        program_module.handoff,
         "remove_desktop_entry",
         lambda _config, _program: None,
     )
@@ -729,7 +729,7 @@ def test_program_widget_extracts_its_own_icon(monkeypatch, tmp_path):
     config = BottleConfig(Name="Games", Path="Games")
     monkeypatch.setattr(program_module, "LibraryManager", LibraryManager)
     monkeypatch.setattr(program_module, "RunAsync", run_async)
-    monkeypatch.setattr(program_module.ManagerUtils, "extract_icon", extract_icon)
+    monkeypatch.setattr(program_module.handoff, "extract_icon", extract_icon)
     monkeypatch.setattr(
         program_module.ManagerUtils, "get_bottle_path", lambda _config: str(tmp_path)
     )

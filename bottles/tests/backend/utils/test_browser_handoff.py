@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from bottles.backend.globals import Paths
-from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 
 pytestmark = pytest.mark.skipif(shutil.which("sh") is None, reason="POSIX sh required")
 
@@ -27,12 +27,12 @@ def helpers_dir(tmp_path, monkeypatch):
 def test_wrapper_has_safe_sh_shebang():
     # /bin/sh on purpose: the wrapper must run even with a broken/stripped
     # PATH where /usr/bin/env would fail to locate sh.
-    content = ManagerUtils.build_browser_handoff_wrapper()
+    content = handoff.build_browser_handoff_wrapper()
     assert content.startswith("#!/bin/sh\n")
 
 
 def test_wrapper_unsets_wine_and_proton_environment():
-    content = ManagerUtils.build_browser_handoff_wrapper()
+    content = handoff.build_browser_handoff_wrapper()
     # unset lines group multiple variables: collect every name that follows
     unset_names = set()
     for line in content.splitlines():
@@ -56,7 +56,7 @@ def test_wrapper_unsets_wine_and_proton_environment():
 
 
 def test_wrapper_respects_bottles_sandbox_flag():
-    content = ManagerUtils.build_browser_handoff_wrapper()
+    content = handoff.build_browser_handoff_wrapper()
     assert "BOTTLES_SANDBOX" in content
 
 
@@ -64,7 +64,7 @@ def test_wrapper_respects_bottles_sandbox_flag():
 
 
 def test_deploy_creates_wrapper_and_aliases(helpers_dir):
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
     wrapper = helpers_dir / "xdg-open"
     assert wrapper.is_file()
     assert os.access(wrapper, os.X_OK)
@@ -79,7 +79,7 @@ def test_deploy_does_not_touch_user_local_bin(helpers_dir, tmp_path, monkeypatch
     user_bin = tmp_path / "home" / ".local" / "bin"
     user_bin.mkdir(parents=True)
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
     assert not (user_bin / "xdg-open").exists()
 
 
@@ -96,7 +96,7 @@ def test_deploy_removes_only_legacy_bottles_wrapper(helpers_dir, tmp_path, monke
     foreign = user_bin / "foreign-open"
     foreign.write_text("#!/bin/sh\necho user script\n")
 
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
 
     assert not legacy.exists(), "legacy Bottles wrapper should be removed"
     assert foreign.exists(), "user's own script must never be touched"
@@ -111,15 +111,15 @@ def test_deploy_leaves_non_bottles_xdg_open_alone(helpers_dir, tmp_path, monkeyp
     custom = user_bin / "xdg-open"
     custom.write_text('#!/bin/sh\nexec my-real-opener "$@"\n')
 
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
 
     assert custom.exists(), "user's own xdg-open must not be removed"
 
 
 def test_deploy_is_idempotent(helpers_dir):
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
     first = (helpers_dir / "xdg-open").read_text()
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
     assert (helpers_dir / "xdg-open").read_text() == first
     assert os.access(helpers_dir / "xdg-open", os.X_OK)
 
@@ -127,7 +127,7 @@ def test_deploy_is_idempotent(helpers_dir):
 def test_deploy_into_runner_dirs(helpers_dir, tmp_path):
     runner_bin = tmp_path / "runner" / "bin"
     runner_bin.mkdir(parents=True)
-    ManagerUtils.ensure_browser_helpers(runner_path=str(tmp_path / "runner"))
+    handoff.ensure_browser_helpers(runner_path=str(tmp_path / "runner"))
 
     link = runner_bin / "xdg-open"
     assert link.is_symlink()
@@ -173,7 +173,7 @@ def _run_wrapper(helpers_dir, tmp_path, args, extra_env=None, with_probe=True):
     so no real host browser can be launched from the test run. Returns
     (returncode, log lines, probe argv or None).
     """
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
     wrapper = helpers_dir / "xdg-open"
 
     fake_bin = tmp_path / "fakebin"
@@ -276,7 +276,7 @@ def test_runtime_restores_host_profile_and_secret_service_environment(
 
 
 def test_systemd_handoff_preserves_host_xdg_directories(helpers_dir, tmp_path):
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
     fake_bin = tmp_path / "fakebin"
     fake_bin.mkdir()
     systemd_run = fake_bin / "systemd-run"
@@ -412,7 +412,7 @@ def test_runtime_dos_path_rewrites_through_dosdevices(helpers_dir, tmp_path):
 
 def test_runtime_callback_uri_uses_the_host_desktop_handler(helpers_dir, tmp_path):
     """A callback scheme must go to host xdg-open, not a browser binary."""
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
     fake_bin = tmp_path / "fakebin"
     fake_bin.mkdir()
     xdg_probe = fake_bin / "xdg-open"
@@ -453,7 +453,7 @@ def test_runtime_callback_uri_uses_the_host_desktop_handler(helpers_dir, tmp_pat
 
 
 def test_runtime_unsets_host_bridge_markers_before_launch(helpers_dir, tmp_path):
-    ManagerUtils.ensure_browser_helpers()
+    handoff.ensure_browser_helpers()
     fake_bin = tmp_path / "fakebin"
     fake_bin.mkdir()
     probe = fake_bin / "xdg-open"

@@ -28,6 +28,7 @@ from bottles.backend.managers.library import LibraryManager
 from bottles.backend.managers.steam import SteamManager
 from bottles.backend.models.result import Result
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.wine.executor import WineExecutor
 from bottles.backend.wine.pathing import ProgramPathResolver
@@ -146,7 +147,7 @@ class ProgramEntry(Adw.ActionRow):
                 "icons",
                 f"{program_name}.png",
             )
-            if ManagerUtils.is_png_image(self.__program_icon_path):
+            if handoff.is_png_image(self.__program_icon_path):
                 program_icon = self.__program_icon_path
                 self.program["icon"] = program_icon
             else:
@@ -162,7 +163,7 @@ class ProgramEntry(Adw.ActionRow):
         self.add_prefix(self.img_program)
         if extract_program_icon:
             self.__program_icon_job = RunAsync(
-                ManagerUtils.extract_icon,
+                handoff.extract_icon,
                 callback=self.__program_icon_ready,
                 config=self.config,
                 program_name=program_name,
@@ -556,7 +557,7 @@ class ProgramEntry(Adw.ActionRow):
 
         def update(_result=False, _error=False):
             if not _error:
-                ManagerUtils.remove_desktop_entry(self.config, self.program)
+                handoff.remove_desktop_entry(self.config, self.program)
             self.view_bottle.update_programs(config=self.config, force_update=True)
 
         RunAsync(
@@ -588,7 +589,7 @@ class ProgramEntry(Adw.ActionRow):
         ).data["config"]
 
     def remove_program(self, _widget=None):
-        if not ManagerUtils.remove_desktop_entry(self.config, self.program):
+        if not handoff.remove_desktop_entry(self.config, self.program):
             self.window.show_toast(
                 _('Could not remove the desktop entry for "{0}"').format(
                     self.program["name"]
@@ -612,7 +613,7 @@ class ProgramEntry(Adw.ActionRow):
             old_name = self.program["name"]
 
             old_program = dict(self.program)
-            had_desktop_entry = ManagerUtils.has_desktop_entry(self.config, old_program)
+            had_desktop_entry = handoff.has_desktop_entry(self.config, old_program)
             if had_desktop_entry is None:
                 self.window.show_toast(
                     _('Could not access the desktop entry for "{0}"').format(old_name)
@@ -663,13 +664,13 @@ class ProgramEntry(Adw.ActionRow):
                 return
 
             def desktop_entry_created():
-                if not ManagerUtils.remove_desktop_entry(self.config, old_program):
-                    ManagerUtils.remove_desktop_entry(self.config, new_program)
+                if not handoff.remove_desktop_entry(self.config, old_program):
+                    handoff.remove_desktop_entry(self.config, new_program)
                     desktop_entry_failed()
                     return
                 apply_rename()
 
-            ManagerUtils.create_desktop_entry(
+            handoff.create_desktop_entry(
                 config=self.config,
                 program=new_program,
                 on_created=desktop_entry_created,
@@ -705,7 +706,7 @@ class ProgramEntry(Adw.ActionRow):
                 _('Desktop Entry created for "{0}"').format(self.program["name"])
             )
 
-        ManagerUtils.create_desktop_entry(
+        handoff.create_desktop_entry(
             config=self.config,
             program=self.program,
             callback=_on_desktop_entry_created,
@@ -720,7 +721,7 @@ class ProgramEntry(Adw.ActionRow):
     def remove_entry(self, _widget):
         self.btn_add_entry.set_sensitive(False)
         RunAsync(
-            lambda: ManagerUtils.remove_desktop_entry(self.config, self.program),
+            lambda: handoff.remove_desktop_entry(self.config, self.program),
             callback=self.__desktop_entry_removed,
         )
 
@@ -756,7 +757,7 @@ class ProgramEntry(Adw.ActionRow):
         self.__desktop_entry_query_pending = True
         self.btn_add_entry.set_sensitive(False)
         RunAsync(
-            lambda: ManagerUtils.has_desktop_entry(self.config, self.program),
+            lambda: handoff.has_desktop_entry(self.config, self.program),
             callback=self.__desktop_entry_state_ready,
         )
 
@@ -844,7 +845,7 @@ class ProgramEntry(Adw.ActionRow):
                     )
                 )
 
-            ManagerUtils.create_desktop_entry(
+            handoff.create_desktop_entry(
                 config=self.config,
                 program=program,
                 on_created=on_created,
@@ -895,7 +896,7 @@ class ProgramEntry(Adw.ActionRow):
                     if icon_path and os.path.isfile(icon_path):
                         icon = icon_path
                     else:
-                        icon = ManagerUtils.extract_icon(
+                        icon = handoff.extract_icon(
                             self.config,
                             self.program["name"],
                             ProgramPathResolver.source_path(self.program)

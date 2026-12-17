@@ -32,6 +32,7 @@ from bottles.backend.utils.generic import (
 from bottles.backend.utils.gpu import GPUUtils
 from bottles.backend.utils.hidraw import normalize_hidraw_id
 from bottles.backend.utils.lsfgvk import get_lsfg_vk_dll_path
+from bottles.backend.utils import handoff
 from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.wine.prefix import PrefixError
 from bottles.backend.utils.steam import SteamUtils
@@ -676,35 +677,15 @@ class WineCommand:
                 env.add(e, environment[e], override=True)
 
         host_environment = os.environ
-        host_variables = (
-            "HOME",
-            "USER",
-            "USERNAME",
-            "LOGNAME",
-            "XDG_CONFIG_HOME",
-            "XDG_DATA_HOME",
-            "XDG_CACHE_HOME",
-            "XDG_STATE_HOME",
-            "XDG_CONFIG_DIRS",
-            "XDG_DATA_DIRS",
-            "XDG_RUNTIME_DIR",
-            "XDG_CURRENT_DESKTOP",
-            "DESKTOP_SESSION",
-            "XDG_SESSION_TYPE",
-            "DBUS_SESSION_BUS_ADDRESS",
-            "DISPLAY",
-            "WAYLAND_DISPLAY",
-            "XAUTHORITY",
-        )
         env.add("BOTTLES_HOST_ENV_VALID", "1", override=True)
-        for variable in host_variables:
+        for variable in handoff.HOST_ENV_VARIABLES:
             env.add(
                 f"BOTTLES_HOST_{variable}",
                 host_environment.get(variable, ""),
                 override=True,
             )
 
-        ManagerUtils.ensure_browser_helpers(runner_path)
+        handoff.ensure_browser_helpers(runner_path)
         current_path = os.environ.get("PATH", "/usr/bin:/bin")
         if os.path.isdir(Paths.helpers):
             env.add("PATH", f"{Paths.helpers}:{current_path}")
@@ -1482,7 +1463,7 @@ raise SystemExit(status if status >= 0 else 128 - status)
                 continue
             for argument in arguments:
                 if (
-                    ManagerUtils.is_portal_document_path(argument)
+                    handoff.is_portal_document_path(argument)
                     and argument not in share_paths_rw
                 ):
                     share_paths_rw.append(argument)

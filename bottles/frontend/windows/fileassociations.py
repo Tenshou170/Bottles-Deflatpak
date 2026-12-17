@@ -18,7 +18,7 @@ from gettext import gettext as _
 
 from gi.repository import Adw, Gtk
 
-from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 
 
 @Gtk.Template(resource_path="/com/usebottles/bottles/dialog-file-associations.ui")
@@ -48,7 +48,7 @@ class FileAssociationsDialog(Adw.Dialog):
 
     def __validate(self, *_args):
         text = self.entry_extensions.get_text()
-        extensions, _mime_types, invalid = ManagerUtils.resolve_file_associations(text)
+        extensions, _mime_types, invalid = handoff.resolve_file_associations(text)
         valid = not invalid and (not text.strip() or bool(extensions))
 
         self.btn_save.set_sensitive(valid)

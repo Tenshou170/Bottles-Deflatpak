@@ -24,7 +24,7 @@ from bottles.backend.managers.library import LibraryManager
 from bottles.backend.managers.thumbnail import ThumbnailManager
 from bottles.backend.models.result import Result
 from bottles.backend.umu import UmuRepositoryError, UmuSandboxProtonError
-from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.wine.wineboot import WineBoot
 from bottles.backend.wine.executor import WineExecutor
@@ -335,7 +335,7 @@ class LibraryEntry(Gtk.Box):
                     )
                 )
 
-        ManagerUtils.create_desktop_entry(
+        handoff.create_desktop_entry(
             config,
             program,
             skip_icon=True,

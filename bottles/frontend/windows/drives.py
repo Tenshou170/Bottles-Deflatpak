@@ -21,7 +21,7 @@ from gettext import gettext as _
 
 from gi.repository import Adw, GLib, Gtk
 
-from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.wine.drives import Drives
 from bottles.backend.wine.eject import Eject
@@ -110,7 +110,7 @@ class DriveEntry(Adw.EntryRow):
             selected_path = dialog.get_file().get_path()
             if not selected_path:
                 return
-            resolved_path = ManagerUtils.resolve_portal_path(selected_path)
+            resolved_path = handoff.resolve_portal_path(selected_path)
             path = (
                 resolved_path
                 if resolved_path and os.path.isabs(resolved_path)

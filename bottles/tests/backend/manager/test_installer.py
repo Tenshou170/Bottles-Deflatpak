@@ -203,7 +203,7 @@ def test_installer_preserves_file_associations_for_existing_program(
         lambda _config: str(tmp_path),
     )
     monkeypatch.setattr(
-        "bottles.backend.managers.installer.ManagerUtils.create_desktop_entry",
+        "bottles.backend.managers.installer.handoff.create_desktop_entry",
         lambda _config, program, *_args: created.append(program),
     )
 
@@ -237,7 +237,7 @@ def test_installer_registers_program_without_icon(mocker, monkeypatch, tmp_path)
         lambda _config: str(tmp_path),
     )
     desktop_entry = mocker.patch(
-        "bottles.backend.managers.installer.ManagerUtils.create_desktop_entry"
+        "bottles.backend.managers.installer.handoff.create_desktop_entry"
     )
 
     result = installer.install(config, ("editor",), lambda: None)
@@ -283,7 +283,7 @@ def test_installer_registers_multiple_installed_programs(mocker, monkeypatch, tm
         lambda _config: str(tmp_path),
     )
     desktop_entry = mocker.patch(
-        "bottles.backend.managers.installer.ManagerUtils.create_desktop_entry"
+        "bottles.backend.managers.installer.handoff.create_desktop_entry"
     )
 
     def update_config(config, key, value, scope=None):
@@ -339,7 +339,7 @@ def test_installer_skips_missing_optional_programs(mocker, monkeypatch, tmp_path
         "bottles.backend.managers.installer.ManagerUtils.get_bottle_path",
         lambda _config: str(tmp_path),
     )
-    mocker.patch("bottles.backend.managers.installer.ManagerUtils.create_desktop_entry")
+    mocker.patch("bottles.backend.managers.installer.handoff.create_desktop_entry")
 
     def update_config(config, key, value, scope=None):
         config.External_Programs[key] = value
@@ -378,7 +378,7 @@ def test_installer_fails_when_all_optional_programs_are_missing(
         lambda _config: str(tmp_path),
     )
     desktop_entry = mocker.patch(
-        "bottles.backend.managers.installer.ManagerUtils.create_desktop_entry"
+        "bottles.backend.managers.installer.handoff.create_desktop_entry"
     )
 
     result = installer.install(config, ("office",), lambda: None)

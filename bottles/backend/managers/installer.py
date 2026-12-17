@@ -34,6 +34,7 @@ from bottles.backend.models.result import Result
 from bottles.backend.params import APP_VERSION
 from bottles.backend.utils.generic import get_mime
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 from bottles.backend.utils.wine import WineUtils
 from bottles.backend.wine.executor import WineExecutor
 from bottles.backend.wine.regkeys import RegKeys
@@ -962,6 +963,6 @@ class InstallerManager:
             )
             icon = ""
         icon_path = os.path.join(bottles_icons_path, icon) if icon else ""
-        ManagerUtils.create_desktop_entry(config, _program, False, icon_path)
+        handoff.create_desktop_entry(config, _program, False, icon_path)
 
         return True

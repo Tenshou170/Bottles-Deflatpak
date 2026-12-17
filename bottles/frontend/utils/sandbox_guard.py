@@ -22,6 +22,7 @@ from gettext import gettext as _
 from gi.repository import Adw, GLib, Gtk
 
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.wine.executor import WineExecutor
 
@@ -136,7 +137,7 @@ def guard_sandbox_launch(parent, config, exec_path, on_launch):
     with the sandbox kept on. In every other case the resolved path is passed to
     ``on_launch`` right away. ``on_launch`` is not called if the user cancels.
     """
-    resolved_path = ManagerUtils.resolve_portal_path(exec_path)
+    resolved_path = handoff.resolve_portal_path(exec_path)
     if not config.Parameters.sandbox or not WineExecutor.is_unreachable_in_sandbox(
         exec_path
     ):

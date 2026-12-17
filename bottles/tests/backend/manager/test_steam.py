@@ -121,7 +121,7 @@ def test_steam_path_skips_directory_without_steam_data(tmp_path, monkeypatch):
         lambda _config: "/bottle",
     )
     monkeypatch.setattr(
-        "bottles.backend.managers.steam.ManagerUtils.extract_icon",
+        "bottles.backend.managers.steam.handoff.extract_icon",
         lambda _config, _name, _path: "icon",
     )
 

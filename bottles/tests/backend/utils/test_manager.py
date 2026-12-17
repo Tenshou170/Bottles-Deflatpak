@@ -7,7 +7,7 @@ import pytest
 from gi.repository import GLib
 
 from bottles.backend.models.config import BottleConfig
-from bottles.backend.utils import manager
+from bottles.backend.utils import handoff, manager
 from bottles.backend.utils.manager import ManagerUtils
 
 
@@ -72,10 +72,10 @@ def test_desktop_entry_uses_host_launch_command(tmp_path, monkeypatch):
     portal = DynamicLauncherPortal()
     icon = tmp_path / "icon.svg"
     icon.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
-    monkeypatch.setattr(manager, "portal", portal)
+    monkeypatch.setattr(handoff, "portal", portal)
     monkeypatch.setattr(manager.SignalManager, "send", lambda *_args: None)
 
-    ManagerUtils.create_desktop_entry(
+    handoff.create_desktop_entry(
         BottleConfig(Name="Hero's bottle"),
         {
             "name": "Alice's Game",
@@ -106,10 +106,10 @@ def test_umu_portal_shortcut_has_no_host_wrapper(tmp_path, monkeypatch):
     portal = DynamicLauncherPortal()
     icon = tmp_path / "icon.svg"
     icon.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
-    monkeypatch.setattr(manager, "portal", portal)
+    monkeypatch.setattr(handoff, "portal", portal)
     monkeypatch.setattr(manager.SignalManager, "send", lambda *_args: None)
 
-    ManagerUtils.create_desktop_entry(
+    handoff.create_desktop_entry(
         BottleConfig(Name="Gaming"),
         {"name": "UMU Game", "umu_game": "game-id"},
         custom_icon=str(icon),
@@ -141,7 +141,7 @@ def test_get_portal_host_path_resolves_exported_directory(monkeypatch):
     monkeypatch.setattr(manager.Gio.DBusProxy, "new_sync", lambda *_args: proxy)
 
     assert (
-        ManagerUtils.get_portal_host_path("/run/user/1000/doc/document-id/My Bottles")
+        handoff.get_portal_host_path("/run/user/1000/doc/document-id/My Bottles")
         == "/media/Games/My Bottles"
     )
 
@@ -155,7 +155,7 @@ def test_get_portal_host_path_preserves_nested_path(monkeypatch):
     monkeypatch.setattr(manager.Gio.DBusProxy, "new_sync", lambda *_args: proxy)
 
     assert (
-        ManagerUtils.get_portal_host_path(
+        handoff.get_portal_host_path(
             "/run/user/1000/doc/document-id/My Bottles/drive_c/game.exe"
         )
         == "/media/Games/My Bottles/drive_c/game.exe"
@@ -171,7 +171,7 @@ def test_get_portal_host_path_rejects_mismatched_export_name(monkeypatch):
     monkeypatch.setattr(manager.Gio.DBusProxy, "new_sync", lambda *_args: proxy)
 
     assert (
-        ManagerUtils.get_portal_host_path("/run/user/1000/doc/document-id/Other Folder")
+        handoff.get_portal_host_path("/run/user/1000/doc/document-id/Other Folder")
         is None
     )
 
@@ -185,7 +185,7 @@ def test_get_portal_host_path_rejects_parent_traversal(monkeypatch):
     monkeypatch.setattr(manager.Gio.DBusProxy, "new_sync", lambda *_args: proxy)
 
     assert (
-        ManagerUtils.get_portal_host_path(
+        handoff.get_portal_host_path(
             "/run/user/1000/doc/document-id/My Bottles/../../Other"
         )
         is None
@@ -195,26 +195,26 @@ def test_get_portal_host_path_rejects_parent_traversal(monkeypatch):
 def test_resolve_portal_path_keeps_unavailable_portal_path(monkeypatch):
     portal_path = "/run/user/1000/doc/document-id/My Bottles"
     monkeypatch.setattr(
-        ManagerUtils,
+        handoff,
         "get_portal_host_path",
         lambda _path: "/media/Games/My Bottles",
     )
     monkeypatch.setattr(manager.os.path, "exists", lambda _path: False)
 
-    assert ManagerUtils.resolve_portal_path(portal_path) == portal_path
+    assert handoff.resolve_portal_path(portal_path) == portal_path
 
 
 def test_resolve_portal_path_returns_accessible_host_path(monkeypatch):
     portal_path = "/run/user/1000/doc/document-id/My Bottles"
     host_path = "/media/Games/My Bottles"
     monkeypatch.setattr(
-        ManagerUtils,
+        handoff,
         "get_portal_host_path",
         lambda _path: host_path,
     )
     monkeypatch.setattr(manager.os.path, "exists", lambda path: path == host_path)
 
-    assert ManagerUtils.resolve_portal_path(portal_path) == host_path
+    assert handoff.resolve_portal_path(portal_path) == host_path
 
 
 @pytest.mark.parametrize(
@@ -233,7 +233,7 @@ def test_portal_document_path_validation(monkeypatch, path, expected):
     monkeypatch.setattr(manager.os.path, "islink", lambda _path: False)
     monkeypatch.setattr(manager.os.path, "realpath", lambda value: value)
 
-    assert ManagerUtils.is_portal_document_path(path) is expected
+    assert handoff.is_portal_document_path(path) is expected
 
 
 def test_portal_document_path_rejects_symlink(monkeypatch):
@@ -242,7 +242,7 @@ def test_portal_document_path_rejects_symlink(monkeypatch):
     monkeypatch.setattr(manager.os.path, "isfile", lambda _path: True)
     monkeypatch.setattr(manager.os.path, "islink", lambda _path: True)
 
-    assert ManagerUtils.is_portal_document_path(path) is False
+    assert handoff.is_portal_document_path(path) is False
 
 
 def test_portal_document_path_rejects_symlinked_parent(monkeypatch):
@@ -256,7 +256,7 @@ def test_portal_document_path_rejects_symlinked_parent(monkeypatch):
         lambda _path: "/run/user/1000/pulse/native",
     )
 
-    assert ManagerUtils.is_portal_document_path(path) is False
+    assert handoff.is_portal_document_path(path) is False
 
 
 def test_portal_document_path_rejects_non_regular_file(monkeypatch):
@@ -264,16 +264,16 @@ def test_portal_document_path_rejects_non_regular_file(monkeypatch):
     monkeypatch.setattr(manager.os, "getuid", lambda: 1000)
     monkeypatch.setattr(manager.os.path, "isfile", lambda _path: False)
 
-    assert ManagerUtils.is_portal_document_path(path) is False
+    assert handoff.is_portal_document_path(path) is False
 
 
 def test_desktop_entry_id_matches_dynamic_launcher_format(monkeypatch):
-    monkeypatch.setattr(manager, "APP_ID", "com.usebottles.bottles")
+    monkeypatch.setattr(handoff, "APP_ID", "com.usebottles.bottles")
     config = BottleConfig(Name="Issue4557Test")
     program = {"name": "Issue4557Dummy"}
 
     assert (
-        ManagerUtils.get_desktop_entry_id(config, program)
+        handoff.get_desktop_entry_id(config, program)
         == "com.usebottles.bottles.App_1e37a76b8f4de7c4a872eedb8dcb800172bb98c6.desktop"
     )
 
@@ -283,7 +283,7 @@ def test_desktop_entry_filename_sanitizes_bottle_and_program_names():
     program = {"name": "Game Name!.exe"}
 
     assert (
-        ManagerUtils.get_desktop_entry_filename(config, program)
+        handoff.get_desktop_entry_filename(config, program)
         == "bottles-TestBottle-GameNameexe.desktop"
     )
 
@@ -294,9 +294,9 @@ def test_png_image_validation(tmp_path):
     ico = tmp_path / "icon.ico"
     ico.write_bytes(b"\x00\x00\x01\x00contents")
 
-    assert ManagerUtils.is_png_image(str(png)) is True
-    assert ManagerUtils.is_png_image(str(ico)) is False
-    assert ManagerUtils.is_png_image(str(tmp_path / "missing.png")) is False
+    assert handoff.is_png_image(str(png)) is True
+    assert handoff.is_png_image(str(ico)) is False
+    assert handoff.is_png_image(str(tmp_path / "missing.png")) is False
 
 
 class FallbackLauncherPortal:
@@ -339,8 +339,8 @@ def request_desktop_entry(monkeypatch, tmp_path, portal):
     icon.write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
     results = []
 
-    monkeypatch.setattr(manager, "portal", portal)
-    ManagerUtils.create_desktop_entry(
+    monkeypatch.setattr(handoff, "portal", portal)
+    handoff.create_desktop_entry(
         BottleConfig(Name="Test Bottle"),
         {
             "name": "Test Program",
@@ -471,7 +471,7 @@ def test_set_autostart_entry_for_native_install(tmp_path, monkeypatch):
 
 
 def test_resolve_file_associations_normalizes_and_deduplicates_extensions():
-    extensions, mime_types, invalid = ManagerUtils.resolve_file_associations(
+    extensions, mime_types, invalid = handoff.resolve_file_associations(
         "DOCX, .txt, .DOCX"
     )
 
@@ -484,7 +484,7 @@ def test_resolve_file_associations_normalizes_and_deduplicates_extensions():
 
 
 def test_resolve_file_associations_rejects_unknown_and_unsafe_extensions():
-    extensions, mime_types, invalid = ManagerUtils.resolve_file_associations(
+    extensions, mime_types, invalid = handoff.resolve_file_associations(
         ".txt, ../escape, .bottles-unknown-file-type"
     )
 
@@ -494,7 +494,7 @@ def test_resolve_file_associations_rejects_unknown_and_unsafe_extensions():
 
 
 def test_resolve_file_associations_accepts_known_uncertain_mime_type():
-    extensions, mime_types, invalid = ManagerUtils.resolve_file_associations(".json")
+    extensions, mime_types, invalid = handoff.resolve_file_associations(".json")
 
     assert extensions == [".json"]
     assert mime_types == ["application/json"]
@@ -509,8 +509,8 @@ def test_desktop_entry_uses_local_file_field_code_for_associations():
         "file_extensions": [".txt", ".pdf"],
     }
 
-    exec_cmd = ManagerUtils.get_desktop_entry_exec(config, program)
-    content = ManagerUtils.build_desktop_entry(config, program, exec_cmd)
+    exec_cmd = handoff.get_desktop_entry_exec(config, program)
+    content = handoff.build_desktop_entry(config, program, exec_cmd)
 
     assert exec_cmd == ('bottles-cli run -p "Document Editor" -b "Documents" -- %f')
     assert "MimeType=text/plain;application/pdf;" in content
@@ -520,14 +520,14 @@ def test_program_steam_app_id_is_empty_without_configured_value():
     config = BottleConfig(Name="Games", Path="Games", Runner="soda-11.0-3")
     program = {"id": "game-id", "name": "Game", "path": "C:\\Games\\game.exe"}
 
-    assert ManagerUtils.get_program_steam_app_id(config, program) == ""
+    assert handoff.get_program_steam_app_id(config, program) == ""
 
 
 def test_program_steam_app_id_preserves_custom_value():
     config = BottleConfig(Name="Games")
     program = {"environment": {"SteamAppId": "123456"}}
 
-    assert ManagerUtils.get_program_steam_app_id(config, program) == "123456"
+    assert handoff.get_program_steam_app_id(config, program) == "123456"
 
 
 def test_program_steam_app_id_honors_bottle_environment():
@@ -536,7 +536,7 @@ def test_program_steam_app_id_honors_bottle_environment():
         Environment_Variables={"SteamAppId": "654321"},
     )
 
-    assert ManagerUtils.get_program_steam_app_id(config, {}) == "654321"
+    assert handoff.get_program_steam_app_id(config, {}) == "654321"
 
 
 def test_program_steam_app_id_prefers_program_environment():
@@ -546,14 +546,14 @@ def test_program_steam_app_id_prefers_program_environment():
     )
     program = {"environment": {"SteamAppId": "123456"}}
 
-    assert ManagerUtils.get_program_steam_app_id(config, program) == "123456"
+    assert handoff.get_program_steam_app_id(config, program) == "123456"
 
 
 def test_program_steam_app_id_rejects_invalid_custom_value():
     config = BottleConfig(Name="Games")
     program = {"id": "game-id", "environment": {"SteamAppId": "invalid value"}}
 
-    assert ManagerUtils.get_program_steam_app_id(config, program) == ""
+    assert handoff.get_program_steam_app_id(config, program) == ""
 
 
 def test_desktop_entry_matches_configured_steam_window_class():
@@ -565,7 +565,7 @@ def test_desktop_entry_matches_configured_steam_window_class():
         "environment": {"SteamAppId": "123456"},
     }
 
-    content = ManagerUtils.build_desktop_entry(
+    content = handoff.build_desktop_entry(
         config,
         program,
         'bottles-cli run -p "Game" -b "Games"',
@@ -582,7 +582,7 @@ def test_desktop_entry_keeps_executable_window_class_for_proton():
         "executable": "Game.exe",
     }
 
-    content = ManagerUtils.build_desktop_entry(
+    content = handoff.build_desktop_entry(
         config,
         program,
         'bottles-cli run -p "Game" -b "Games"',
@@ -598,7 +598,7 @@ def test_desktop_entry_keeps_executable_window_class_for_wine():
         "executable": "Editor.exe",
     }
 
-    content = ManagerUtils.build_desktop_entry(
+    content = handoff.build_desktop_entry(
         config,
         program,
         'bottles-cli run -p "Editor" -b "Applications"',
@@ -611,8 +611,8 @@ def test_desktop_entry_keeps_uri_field_code_without_associations():
     config = BottleConfig(Name="Games")
     program = {"name": "Game", "executable": "game.exe"}
 
-    exec_cmd = ManagerUtils.get_desktop_entry_exec(config, program)
-    content = ManagerUtils.build_desktop_entry(config, program, exec_cmd)
+    exec_cmd = handoff.get_desktop_entry_exec(config, program)
+    content = handoff.build_desktop_entry(config, program, exec_cmd)
 
     assert exec_cmd == 'bottles-cli run -p "Game" -b "Games" -- %u'
     assert "MimeType=" not in content
@@ -626,12 +626,12 @@ def test_desktop_entry_exec_escapes_reserved_characters():
         "file_extensions": [".txt"],
     }
 
-    exec_cmd = ManagerUtils.get_desktop_entry_exec(config, program)
+    exec_cmd = handoff.get_desktop_entry_exec(config, program)
     assert exec_cmd == (
         'bottles-cli run -p "Editor %% Docs" -b "Bottle \\$ \\"One\\"" -- %f'
     )
 
-    content = ManagerUtils.build_desktop_entry(config, program, exec_cmd)
+    content = handoff.build_desktop_entry(config, program, exec_cmd)
     desktop_entry = GLib.KeyFile()
     desktop_entry.load_from_data(content, len(content), GLib.KeyFileFlags.NONE)
     parsed_exec = desktop_entry.get_string("Desktop Entry", "Exec")
@@ -656,8 +656,8 @@ def test_desktop_entry_exec_escapes_reserved_characters():
 def test_desktop_entry_exec_round_trips_reserved_characters(value):
     config = BottleConfig(Name=value)
     program = {"name": "Editor", "executable": "editor.exe"}
-    exec_cmd = ManagerUtils.get_desktop_entry_exec(config, program)
-    content = ManagerUtils.build_desktop_entry(config, program, exec_cmd)
+    exec_cmd = handoff.get_desktop_entry_exec(config, program)
+    content = handoff.build_desktop_entry(config, program, exec_cmd)
     desktop_entry = GLib.KeyFile()
     desktop_entry.load_from_data(content, len(content), GLib.KeyFileFlags.NONE)
     parsed_exec = desktop_entry.get_string("Desktop Entry", "Exec")
@@ -674,7 +674,7 @@ def test_desktop_entry_rejects_control_characters():
     }
 
     with pytest.raises(ValueError, match="control characters"):
-        ManagerUtils.build_desktop_entry(
+        handoff.build_desktop_entry(
             config,
             program,
             'bottles-cli run -p "Editor" -b "Documents" -- %u',
@@ -689,7 +689,7 @@ def test_umu_desktop_entry_exec_uses_game_id(monkeypatch):
         "umu_game": "e33f87f0-648e-44d2-bb73-78c9f60f77cf",
     }
 
-    assert ManagerUtils.get_desktop_entry_exec(config, program, for_host=True) == (
+    assert handoff.get_desktop_entry_exec(config, program) == (
         'bottles-cli umu run --game "e33f87f0-648e-44d2-bb73-78c9f60f77cf"'
     )
 
@@ -697,7 +697,7 @@ def test_umu_desktop_entry_exec_uses_game_id(monkeypatch):
 def test_has_desktop_entry_detects_dynamic_launcher(monkeypatch):
     config = BottleConfig(Name="Documents")
     program = {"name": "Document Editor", "executable": "editor.exe"}
-    desktop_entry_id = ManagerUtils.get_desktop_entry_id(config, program)
+    desktop_entry_id = handoff.get_desktop_entry_id(config, program)
 
     class Portal:
         @staticmethod
@@ -705,23 +705,21 @@ def test_has_desktop_entry_detects_dynamic_launcher(monkeypatch):
             assert requested_id == desktop_entry_id
             return "[Desktop Entry]\nType=Application\n"
 
-    monkeypatch.setattr(manager, "portal", Portal())
+    monkeypatch.setattr(handoff, "portal", Portal())
 
-    assert ManagerUtils.has_desktop_entry(config, program) is True
+    assert handoff.has_desktop_entry(config, program) is True
 
 
 def test_has_desktop_entry_preserves_unknown_portal_state(monkeypatch):
+    monkeypatch.setattr(handoff, "get_portal_desktop_entry_state", lambda *_args: None)
     monkeypatch.setattr(
-        ManagerUtils, "get_portal_desktop_entry_state", lambda *_args: None
-    )
-    monkeypatch.setattr(
-        ManagerUtils,
+        handoff,
         "get_manual_desktop_entry_paths",
         lambda *_args: ("/applications", ["/applications/missing.desktop"]),
     )
 
     assert (
-        ManagerUtils.has_desktop_entry(
+        handoff.has_desktop_entry(
             BottleConfig(Name="Unknown"),
             {"name": "Editor", "executable": "editor.exe"},
         )
@@ -736,7 +734,7 @@ def test_missing_portal_entry_error_is_recognized():
         int(GLib.FileError.NOENT),
     )
 
-    assert ManagerUtils.is_missing_portal_entry_error(error) is True
+    assert handoff.is_missing_portal_entry_error(error) is True
 
 
 def test_update_desktop_database_preserves_existing_default(monkeypatch):
@@ -745,16 +743,16 @@ def test_update_desktop_database_preserves_existing_default(monkeypatch):
     app_info = SimpleNamespace(
         set_as_default_for_type=lambda mime_type: preserved.append(mime_type) or True
     )
-    monkeypatch.setattr(manager.shutil, "which", lambda _name: "/usr/bin/updater")
+    monkeypatch.setattr(handoff.shutil, "which", lambda _name: "/usr/bin/updater")
     monkeypatch.setattr(
-        manager.subprocess,
+        handoff.subprocess,
         "run",
         lambda command, **_kwargs: (
             commands.append(command) or SimpleNamespace(returncode=0, stderr="")
         ),
     )
 
-    ManagerUtils.update_desktop_database(
+    handoff.update_desktop_database(
         "/home/user/.local/share/applications",
         {"text/plain": app_info},
     )
@@ -784,11 +782,9 @@ def test_create_desktop_entry_installs_associations_through_portal(
 
     icon = tmp_path / "icon.svg"
     icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
-    monkeypatch.setattr(manager, "portal", Portal())
-    monkeypatch.setattr(manager, "APP_ID", "com.usebottles.bottles")
-    monkeypatch.setattr(
-        ManagerUtils, "get_portal_desktop_entry_state", lambda *_args: False
-    )
+    monkeypatch.setattr(handoff, "portal", Portal())
+    monkeypatch.setattr(handoff, "APP_ID", "com.usebottles.bottles")
+    monkeypatch.setattr(handoff, "get_portal_desktop_entry_state", lambda *_args: False)
     config = BottleConfig(Name="Documents")
     program = {
         "name": "Document Editor",
@@ -796,7 +792,7 @@ def test_create_desktop_entry_installs_associations_through_portal(
         "file_extensions": [".txt"],
     }
 
-    ManagerUtils.create_desktop_entry(
+    handoff.create_desktop_entry(
         config,
         program,
         custom_icon=str(icon),
@@ -804,7 +800,7 @@ def test_create_desktop_entry_installs_associations_through_portal(
     )
 
     assert installed["token"] == "test-token"
-    assert installed["desktop_id"] == ManagerUtils.get_desktop_entry_id(config, program)
+    assert installed["desktop_id"] == handoff.get_desktop_entry_id(config, program)
     assert (
         'Exec=bottles-cli run -p "Document Editor" '
         '-b "Documents" -- %f' in installed["content"]
@@ -833,13 +829,11 @@ def test_create_desktop_entry_does_not_fallback_when_portal_is_cancelled(
 
     icon = tmp_path / "icon.svg"
     icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
-    monkeypatch.setattr(manager, "portal", Portal())
-    monkeypatch.setattr(
-        ManagerUtils, "get_portal_desktop_entry_state", lambda *_args: False
-    )
+    monkeypatch.setattr(handoff, "portal", Portal())
+    monkeypatch.setattr(handoff, "get_portal_desktop_entry_state", lambda *_args: False)
     monkeypatch.setenv("HOME", str(tmp_path))
 
-    ManagerUtils.create_desktop_entry(
+    handoff.create_desktop_entry(
         BottleConfig(Name="Cancelled"),
         {"name": "Editor", "executable": "editor.exe", "file_extensions": [".txt"]},
         custom_icon=str(icon),
@@ -870,15 +864,13 @@ def test_create_desktop_entry_uses_manual_fallback_for_new_launcher(
     program = {"name": "Editor", "executable": "editor.exe"}
     icon = tmp_path / "icon.svg"
     icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
-    monkeypatch.setattr(manager, "portal", Portal())
-    monkeypatch.setattr(
-        ManagerUtils, "get_portal_desktop_entry_state", lambda *_args: False
-    )
+    monkeypatch.setattr(handoff, "portal", Portal())
+    monkeypatch.setattr(handoff, "get_portal_desktop_entry_state", lambda *_args: False)
     monkeypatch.setattr(manager.GLib, "get_user_special_dir", lambda *_args: None)
-    monkeypatch.setattr(ManagerUtils, "update_desktop_database", lambda *_args: None)
+    monkeypatch.setattr(handoff, "update_desktop_database", lambda *_args: None)
     monkeypatch.setenv("HOME", str(tmp_path))
 
-    ManagerUtils.create_desktop_entry(
+    handoff.create_desktop_entry(
         config,
         program,
         custom_icon=str(icon),
@@ -889,7 +881,7 @@ def test_create_desktop_entry_uses_manual_fallback_for_new_launcher(
     entry = (
         tmp_path
         / ".local/share/applications"
-        / ManagerUtils.get_desktop_entry_filename(config, program)
+        / handoff.get_desktop_entry_filename(config, program)
     )
     assert callbacks == ["created"]
     assert entry.exists()
@@ -917,20 +909,16 @@ def test_create_desktop_entry_removes_manual_fallback_after_portal_install(
     icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
     applications = tmp_path / ".local/share/applications"
     applications.mkdir(parents=True)
-    manual_entry = applications / ManagerUtils.get_desktop_entry_filename(
-        config, program
-    )
+    manual_entry = applications / handoff.get_desktop_entry_filename(config, program)
     manual_entry.write_text("[Desktop Entry]\n")
 
-    monkeypatch.setattr(manager, "portal", Portal())
-    monkeypatch.setattr(
-        ManagerUtils, "get_portal_desktop_entry_state", lambda *_args: False
-    )
+    monkeypatch.setattr(handoff, "portal", Portal())
+    monkeypatch.setattr(handoff, "get_portal_desktop_entry_state", lambda *_args: False)
     monkeypatch.setattr(manager.GLib, "get_user_special_dir", lambda *_args: None)
-    monkeypatch.setattr(ManagerUtils, "update_desktop_database", lambda *_args: None)
+    monkeypatch.setattr(handoff, "update_desktop_database", lambda *_args: None)
     monkeypatch.setenv("HOME", str(tmp_path))
 
-    ManagerUtils.create_desktop_entry(
+    handoff.create_desktop_entry(
         config,
         program,
         custom_icon=str(icon),
@@ -959,13 +947,11 @@ def test_create_desktop_entry_does_not_duplicate_existing_portal_on_error(
 
     icon = tmp_path / "icon.svg"
     icon.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
-    monkeypatch.setattr(manager, "portal", Portal())
-    monkeypatch.setattr(
-        ManagerUtils, "get_portal_desktop_entry_state", lambda *_args: True
-    )
+    monkeypatch.setattr(handoff, "portal", Portal())
+    monkeypatch.setattr(handoff, "get_portal_desktop_entry_state", lambda *_args: True)
     monkeypatch.setenv("HOME", str(tmp_path))
 
-    ManagerUtils.create_desktop_entry(
+    handoff.create_desktop_entry(
         BottleConfig(Name="Existing"),
         {"name": "Editor", "executable": "editor.exe"},
         custom_icon=str(icon),
@@ -982,17 +968,13 @@ def test_unknown_portal_state_removes_manual_launcher(monkeypatch, tmp_path):
     program = {"name": "Editor", "executable": "editor.exe"}
     applications = tmp_path / ".local/share/applications"
     applications.mkdir(parents=True)
-    manual_entry = applications / ManagerUtils.get_desktop_entry_filename(
-        config, program
-    )
+    manual_entry = applications / handoff.get_desktop_entry_filename(config, program)
     manual_entry.write_text("[Desktop Entry]\n")
 
-    monkeypatch.setattr(
-        ManagerUtils, "get_portal_desktop_entry_state", lambda *_args: None
-    )
+    monkeypatch.setattr(handoff, "get_portal_desktop_entry_state", lambda *_args: None)
     monkeypatch.setenv("HOME", str(tmp_path))
 
-    assert ManagerUtils.remove_desktop_entry(config, program) is True
+    assert handoff.remove_desktop_entry(config, program) is True
     assert not manual_entry.exists()
 
 
@@ -1002,13 +984,11 @@ def test_missing_portal_launcher_without_manual_launcher_succeeds(
     """Regression: the portal reports the launcher as missing and no manual
     shortcut exists, so removing the program must not be blocked by a bogus
     "could not remove the desktop entry" failure."""
-    monkeypatch.setattr(
-        ManagerUtils, "get_portal_desktop_entry_state", lambda *_args: False
-    )
+    monkeypatch.setattr(handoff, "get_portal_desktop_entry_state", lambda *_args: False)
     monkeypatch.setenv("HOME", str(tmp_path))
 
     assert (
-        ManagerUtils.remove_desktop_entry(
+        handoff.remove_desktop_entry(
             BottleConfig(Name="Gachas"),
             {"name": "injector", "executable": "injector.exe"},
         )
@@ -1017,13 +997,11 @@ def test_missing_portal_launcher_without_manual_launcher_succeeds(
 
 
 def test_unknown_portal_state_without_manual_launcher_fails(monkeypatch, tmp_path):
-    monkeypatch.setattr(
-        ManagerUtils, "get_portal_desktop_entry_state", lambda *_args: None
-    )
+    monkeypatch.setattr(handoff, "get_portal_desktop_entry_state", lambda *_args: None)
     monkeypatch.setenv("HOME", str(tmp_path))
 
     assert (
-        ManagerUtils.remove_desktop_entry(
+        handoff.remove_desktop_entry(
             BottleConfig(Name="Unknown"),
             {"name": "Editor", "executable": "editor.exe"},
         )
@@ -1060,7 +1038,7 @@ def test_get_portal_icon_falls_back_on_garbage(tmp_path, caplog):
     garbage.write_bytes(b"error code: 1010\n")
 
     with caplog.at_level("WARNING"):
-        icon = ManagerUtils._get_portal_icon(str(garbage))
+        icon = handoff._get_portal_icon(str(garbage))
 
     assert icon.get_uri().endswith("com.usebottles.bottles-program.svg")
     assert "not a decodable image" in caplog.text
@@ -1084,12 +1062,12 @@ def test_get_portal_icon_passes_valid_png(tmp_path):
     good = tmp_path / "good.png"
     good.write_bytes(png)
 
-    icon = ManagerUtils._get_portal_icon(str(good))
+    icon = handoff._get_portal_icon(str(good))
     assert icon.get_path() == str(good)
 
 
 def test_get_portal_icon_default_resource():
-    icon = ManagerUtils._get_portal_icon("com.usebottles.bottles-program")
+    icon = handoff._get_portal_icon("com.usebottles.bottles-program")
     assert icon.get_uri().startswith("resource:")
 
 
@@ -1130,9 +1108,9 @@ def test_resolve_portal_path_leaves_plain_host_paths_unchanged(monkeypatch):
     def fail(*_args, **_kwargs):
         raise AssertionError("plain host paths must not touch the portal")
 
-    monkeypatch.setattr(ManagerUtils, "get_portal_host_path", fail)
+    monkeypatch.setattr(handoff, "get_portal_host_path", fail)
 
     path = "/home/user/Games/setup.exe"
 
-    assert ManagerUtils.resolve_portal_path(path) == path
-    assert ManagerUtils.is_portal_document_path(path) is False
+    assert handoff.resolve_portal_path(path) == path
+    assert handoff.is_portal_document_path(path) is False

@@ -37,10 +37,14 @@ import requests
 
 gi.require_version("Gio", "2.0")
 gi.require_version("Secret", "1")
-from gi.repository import Gio, GLib, Secret  # noqa: E402
+from gi.repository import GLib, Secret  # noqa: E402
 
 from bottles.backend.globals import Paths
 from bottles.backend.logger import Logger
+from bottles.backend.utils.handoff import (
+    IDENTITY_CALLBACK_SCHEME,
+    open_uri_on_host,
+)
 from bottles.backend.utils.proc import ProcUtils
 
 logging = Logger()
@@ -53,7 +57,7 @@ MAX_FIELD_COUNT = 64
 MAX_CALLBACK_URI = 64 * 1024
 MAX_ACTIVATION_TOKEN = 4096
 
-CALLBACK_SCHEME = "ms-appx-web"
+CALLBACK_SCHEME = IDENTITY_CALLBACK_SCHEME
 CALLBACK_HOST = "microsoft.aad.brokerplugin"
 CALLBACK_ACTIVATION_TOKEN = "_bottles_activation_token"
 CALLBACK_SIZE = struct.Struct("<I")
@@ -716,7 +720,7 @@ class MicrosoftIdentityProvider:
 
     @staticmethod
     def _open_uri(uri: str) -> None:
-        if not Gio.AppInfo.launch_default_for_uri(uri, None):
+        if not open_uri_on_host(uri):
             raise AuthenticationError("unable to open the system browser")
 
     @staticmethod

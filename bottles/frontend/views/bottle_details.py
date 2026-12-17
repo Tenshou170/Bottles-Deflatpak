@@ -33,6 +33,7 @@ from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 from bottles.backend.state import SignalManager, Signals, TaskManager
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 from bottles.backend.utils.terminal import TerminalUtils
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.wine.cmd import CMD
@@ -347,7 +348,7 @@ class BottleView(Adw.Bin):
             if response != Gtk.ResponseType.ACCEPT:
                 return
 
-            path = ManagerUtils.resolve_portal_path(dialog.get_file().get_path())
+            path = handoff.resolve_portal_path(dialog.get_file().get_path())
             basename = dialog.get_file().get_basename()
 
             _uuid = str(uuid.uuid4())

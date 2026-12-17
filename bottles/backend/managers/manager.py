@@ -85,6 +85,7 @@ from bottles.backend.utils.gpu import GPUUtils, GPUVendors
 from bottles.backend.utils.gsettings_stub import GSettingsStub
 from bottles.backend.utils.lnk import LnkUtils
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 from bottles.backend.utils.singleton import Singleton
 from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.utils.threading import RunAsync
@@ -771,7 +772,7 @@ class Manager(metaclass=Singleton):
         if not os.path.isdir(Paths.helpers):
             os.makedirs(Paths.helpers, exist_ok=True)
 
-        ManagerUtils.ensure_browser_helpers()
+        handoff.ensure_browser_helpers()
 
     @RunAsync.run_async
     def organize_components(self):
@@ -3066,7 +3067,7 @@ class Manager(metaclass=Singleton):
 
         logging.info("Removing applications installed with the bottle…")
         for program in config.External_Programs.values():
-            ManagerUtils.remove_desktop_entry(config, program)
+            handoff.remove_desktop_entry(config, program)
 
         for inst in glob(f"{Paths.applications}/{config.Name}--*"):
             os.remove(inst)

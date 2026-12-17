@@ -9,7 +9,7 @@ def test_launch_resolves_accessible_portal_path(monkeypatch):
     launches = []
     config = SimpleNamespace(Parameters=SimpleNamespace(sandbox=False))
     monkeypatch.setattr(
-        sandbox_guard.ManagerUtils,
+        sandbox_guard.handoff,
         "resolve_portal_path",
         lambda path: host_path if path == portal_path else path,
     )

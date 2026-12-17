@@ -38,6 +38,7 @@ from bottles.backend.models.vdict import VDFDict
 from bottles.backend.state import SignalManager, Signals
 from bottles.backend.utils import vdf
 from bottles.backend.utils.manager import ManagerUtils
+from bottles.backend.utils import handoff
 from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.wine.winecommand import WineCommand
 
@@ -720,7 +721,7 @@ class SteamManager:
             cmd,
             args.format(shlex.quote(self.config.Name), shlex.quote(program_name)),
             ManagerUtils.get_bottle_path(self.config),
-            ManagerUtils.extract_icon(self.config, program_name, program_path),
+            handoff.extract_icon(self.config, program_name, program_path),
         )
 
     def __add_command_shortcut(
@@ -782,7 +783,7 @@ class SteamManager:
             "umu_game": str(game.id),
         }
         config = {"Name": f"UMU-{game.id}"}
-        command = ManagerUtils.get_desktop_entry_exec(config, program, for_host=True)
+        command = handoff.get_desktop_entry_exec(config, program)
         executable, *arguments = shlex.split(command)
         return self.__add_command_shortcut(
             game.name,
