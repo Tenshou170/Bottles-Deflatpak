@@ -1,5 +1,7 @@
 """Dedicated sandbox tests."""
 
+import os
+
 import pytest
 import subprocess
 
@@ -185,11 +187,13 @@ def test_display_and_audio_mounts_follow_permissions(monkeypatch, tmp_path):
         share_display=True,
         share_sound=False,
         share_gpu=False,
+        use_dbus_proxy=False,
     ).get_cmd_list("true")
     sound_args = SandboxManager(
         share_display=False,
         share_sound=True,
         share_gpu=False,
+        use_dbus_proxy=False,
     ).get_cmd_list("true")
 
     assert _has_call(display_args, "--setenv", "DISPLAY", ":88.0")
@@ -407,3 +411,133 @@ def test_terminate_prefix_reports_cleanup_failure(monkeypatch, mocker, failure):
         SandboxManager.terminate_prefix("prefix", timeout=2)
 
     assert SandboxManager._running["prefix"] == [process]
+
+
+def test_bwrap_webcam_is_opt_in(monkeypatch):
+    existing = {"/dev/video0"}
+    monkeypatch.setattr(sandbox_module.os.path, "exists", lambda path: path in existing)
+    monkeypatch.setattr(sandbox_module.os.path, "isdir", lambda _path: False)
+
+    restricted = SandboxManager(share_webcam=False).get_cmd_list("true")
+    shared = SandboxManager(share_webcam=True).get_cmd_list("true")
+
+    assert not _has_call(restricted, "--dev-bind", "/dev/video0", "/dev/video0")
+    assert _has_call(shared, "--dev-bind", "/dev/video0", "/dev/video0")
+
+
+def test_webcam_permission_defaults_to_off():
+    assert BottleConfig().Sandbox.share_webcam is False
+    result = BottleConfig._fill_with({"Sandbox": {"share_webcam": True}})
+    assert result.status is True
+    assert result.data.Sandbox.share_webcam is True
+
+
+def test_x11_socket_creates_parent_directory(monkeypatch):
+    monkeypatch.setenv("DISPLAY", ":7")
+    monkeypatch.delenv("XDG_RUNTIME_DIR", raising=False)
+    monkeypatch.setattr(
+        sandbox_module.os.path,
+        "exists",
+        lambda path: path in {"/tmp/.X11-unix/X7"},
+    )
+    monkeypatch.setattr(sandbox_module.os.path, "isdir", lambda _path: False)
+
+    args = SandboxManager(
+        share_display=True,
+        share_sound=False,
+        share_gpu=False,
+    ).get_cmd_list("true")
+
+    assert _has_call(
+        args,
+        "--dir",
+        "/tmp/.X11-unix",
+        "--bind",
+        "/tmp/.X11-unix/X7",
+        "/tmp/.X11-unix/X7",
+    )
+
+
+def test_dbus_uses_filtered_proxy_when_available(monkeypatch, tmp_path):
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    bus = runtime / "bus"
+    bus.touch()
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={bus}")
+    monkeypatch.delenv("DISPLAY", raising=False)
+    monkeypatch.setattr(sandbox_module.os.path, "isdir", lambda _path: False)
+    monkeypatch.setattr(
+        sandbox_module.shutil,
+        "which",
+        lambda tool: "/usr/bin/xdg-dbus-proxy" if tool == "xdg-dbus-proxy" else None,
+    )
+
+    calls = []
+
+    class FakeProcess:
+        def __init__(self):
+            self.pid = 4321
+            self.returncode = None
+
+        def poll(self):
+            return None
+
+        def terminate(self):
+            self.returncode = 0
+
+        def wait(self, timeout=None):
+            return 0
+
+        def kill(self):
+            self.returncode = -9
+
+    def fake_popen(argv, **kwargs):
+        calls.append((argv, kwargs))
+        socket_path = argv[2]
+        with open(socket_path, "w", encoding="utf-8") as target:
+            target.write("")
+        return FakeProcess()
+
+    monkeypatch.setattr(sandbox_module.subprocess, "Popen", fake_popen)
+
+    sandbox = SandboxManager(
+        share_display=True,
+        share_sound=False,
+        share_gpu=False,
+    )
+    args = sandbox.get_cmd_list("true")
+    try:
+        assert "--filter" in calls[0][0]
+        assert "--talk=org.freedesktop.portal.*" in calls[0][0]
+        assert calls[0][0][1] == f"unix:path={bus}"
+        bus_env = args[args.index("DBUS_SESSION_BUS_ADDRESS") + 1]
+        proxy_socket = bus_env.removeprefix("unix:path=")
+        proxy_dir = os.path.dirname(proxy_socket)
+        assert proxy_socket.startswith(str(runtime / ".bottles-dbus-"))
+        assert _has_call(args, "--dir", proxy_dir, "--bind", proxy_dir, proxy_dir)
+        assert not _has_call(args, "--bind", str(bus), str(bus))
+    finally:
+        sandbox.close_dbus_proxy()
+
+    assert not list(runtime.glob(".bottles-dbus-*"))
+
+
+def test_dbus_falls_back_to_host_bus_without_proxy(monkeypatch, tmp_path):
+    runtime = tmp_path / "runtime"
+    runtime.mkdir()
+    bus = runtime / "bus"
+    bus.touch()
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", f"unix:path={bus}")
+    monkeypatch.setattr(sandbox_module.os.path, "isdir", lambda _path: False)
+    monkeypatch.setattr(sandbox_module.shutil, "which", lambda _tool: None)
+
+    args = SandboxManager(
+        share_display=True,
+        share_sound=False,
+        share_gpu=False,
+    ).get_cmd_list("true")
+
+    assert _has_call(args, "--bind", str(bus), str(bus))
+    assert _has_call(args, "--setenv", "DBUS_SESSION_BUS_ADDRESS", f"unix:path={bus}")

@@ -459,6 +459,8 @@ class UmuExecutor:
                 errors="replace",
                 bufsize=1,
             )
+            if sandbox is not None:
+                sandbox.watch_process(process)
             tracked = _TrackedProcess(process=process, pgid=process.pid)
             self._processes[game.id] = tracked
             tracked.reader = threading.Thread(

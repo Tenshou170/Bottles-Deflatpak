@@ -31,8 +31,20 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
           <object class="AdwPreferencesPage">
             <child>
               <object class="AdwPreferencesGroup">
-                <property name="title" translatable="yes">Hardware &amp; Resources</property>
+                <property name="title" translatable="yes">Hardware and Resources</property>
                 <property name="description" translatable="yes">Configure resource access for the native Bubblewrap sandbox.</property>
+                <child>
+                  <object class="AdwActionRow">
+                    <property name="title" translatable="yes">Share Network</property>
+                    <property name="subtitle" translatable="yes">Allow internet and network access inside the bottle</property>
+                    <property name="activatable-widget">switch_net</property>
+                    <child>
+                      <object class="GtkSwitch" id="switch_net">
+                        <property name="valign">3</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
                 <child>
                   <object class="AdwActionRow">
                     <property name="title" translatable="yes">Share GPU</property>
@@ -58,24 +70,48 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
                   </object>
                 </child>
                 <child>
-                  <object class="AdwActionRow">
-                    <property name="title" translatable="yes">Share Display</property>
-                    <property name="subtitle" translatable="yes">Expose X11 and Wayland display sockets</property>
-                    <property name="activatable-widget">switch_display</property>
+                  <object class="AdwActionRow" id="row_input">
+                    <property name="title" translatable="yes">Share Input Devices</property>
+                    <property name="subtitle" translatable="yes">Programs in this bottle can read controllers and global keystrokes while enabled.</property>
+                    <property name="activatable-widget">switch_input</property>
                     <child>
-                      <object class="GtkSwitch" id="switch_display">
+                      <object class="GtkSwitch" id="switch_input">
                         <property name="valign">3</property>
                       </object>
                     </child>
                   </object>
                 </child>
                 <child>
-                  <object class="AdwActionRow">
-                    <property name="title" translatable="yes">Share Network</property>
-                    <property name="subtitle" translatable="yes">Allow internet and local network access</property>
-                    <property name="activatable-widget">switch_net</property>
+                  <object class="AdwActionRow" id="row_usb">
+                    <property name="title" translatable="yes">Share USB Devices</property>
+                    <property name="subtitle" translatable="yes">Programs in this bottle can access raw USB devices permitted by the host while enabled.</property>
+                    <property name="activatable-widget">switch_usb</property>
                     <child>
-                      <object class="GtkSwitch" id="switch_net">
+                      <object class="GtkSwitch" id="switch_usb">
+                        <property name="valign">3</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="row_webcam">
+                    <property name="title" translatable="yes">Share Webcam</property>
+                    <property name="subtitle" translatable="yes">Programs in this bottle can use the camera while enabled.</property>
+                    <property name="activatable-widget">switch_webcam</property>
+                    <child>
+                      <object class="GtkSwitch" id="switch_webcam">
+                        <property name="valign">3</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="row_home">
+                    <property name="title" translatable="yes">Share Home Directory</property>
+                    <property name="subtitle" translatable="yes">Gives programs full read and write access to your home folder. This weakens the sandbox.</property>
+                    <property name="activatable-widget">switch_home</property>
+                    <child>
+                      <object class="GtkSwitch" id="switch_home">
                         <property name="valign">3</property>
                       </object>
                     </child>
@@ -84,32 +120,9 @@ corresponding .blp file and regenerate this file with blueprint-compiler.
               </object>
             </child>
             <child>
-              <object class="AdwPreferencesGroup">
-                <property name="title" translatable="yes">Filesystem Access</property>
-                <child>
-                  <object class="AdwActionRow">
-                    <property name="title" translatable="yes">Share Home Directory</property>
-                    <property name="subtitle" translatable="yes">Allow read-write access to your home directory (~)</property>
-                    <property name="activatable-widget">switch_user</property>
-                    <child>
-                      <object class="GtkSwitch" id="switch_user">
-                        <property name="valign">3</property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-                <child>
-                  <object class="AdwActionRow">
-                    <property name="title" translatable="yes">Share Host System Files</property>
-                    <property name="subtitle" translatable="yes">Bind system configuration (/etc) read-only</property>
-                    <property name="activatable-widget">switch_host_ro</property>
-                    <child>
-                      <object class="GtkSwitch" id="switch_host_ro">
-                        <property name="valign">3</property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
+              <object class="AdwPreferencesGroup" id="group_hidraw">
+                <property name="title" translatable="yes">Flight Controllers (HIDRAW)</property>
+                <property name="description" translatable="yes">Use raw HID access only for the selected vendor and product IDs.</property>
               </object>
             </child>
           </object>

@@ -15,10 +15,14 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 #
 
+import atexit
 import os
 import shlex
+import shutil
 import signal
 import subprocess
+import tempfile
+import threading
 import time
 from typing import List, Optional
 
@@ -31,12 +35,18 @@ class SandboxUnavailableError(OSError):
 
 class SandboxManager:
     """
-    Native bubblewrap sandbox manager for Bottles-Deflatpak.
+    Native bubblewrap sandbox manager for Bottles Native+.
 
     Uses bwrap with a deny-by-default policy and selectively shares only
     the resources (GPU, display, sound, network) requested by the bottle
-    configuration. Falls back to unsandboxed execution when bwrap is not
-    installed.
+    configuration. Callers that require isolation pass ``require_bwrap=True``;
+    without bubblewrap, those launches fail instead of running unsandboxed.
+    Optional callers (dedicated sandbox disabled) keep the plain host command.
+
+    The host D-Bus session bus is not exposed directly. When display or sound
+    sharing is requested, a filtered ``xdg-dbus-proxy`` bus is started and only
+    that socket is mounted. If the proxy is unavailable, the host bus socket is
+    mounted as before.
 
     Process tracking: running launcher PIDs are stored per WINEPREFIX so
     that terminate_prefix() can reliably kill the entire process group even
@@ -45,6 +55,7 @@ class SandboxManager:
 
     # Per-WINEPREFIX list of running bwrap Popen handles.
     _running: dict[str, list[subprocess.Popen]] = {}
+    _DBUS_TALK_POLICY = ("org.freedesktop.portal.*",)
 
     def __init__(
         self,
@@ -62,6 +73,9 @@ class SandboxManager:
         share_input: bool = False,
         share_usb: bool = False,
         share_hidraw: bool = False,
+        share_webcam: bool = False,
+        use_dbus_proxy: bool = True,
+        dbus_talk: Optional[list] = None,
         track_prefix: Optional[str] = None,
         require_bwrap: bool = False,
     ):
@@ -79,10 +93,17 @@ class SandboxManager:
         self.share_input = share_input
         self.share_usb = share_usb
         self.share_hidraw = share_hidraw
+        self.share_webcam = share_webcam
+        self.use_dbus_proxy = use_dbus_proxy
+        self.dbus_talk = tuple(dbus_talk or self._DBUS_TALK_POLICY)
         self.track_prefix = track_prefix
         self.require_bwrap = require_bwrap
         self.__uid = str(os.environ.get("UID", os.getuid()))
         self.__xdg_runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
+        self._proxy_process: Optional[subprocess.Popen] = None
+        self._proxy_dir: Optional[str] = None
+        self._proxy_socket: Optional[str] = None
+        self._proxy_lock = threading.Lock()
 
     @staticmethod
     def __native_search_path(value: str) -> str:
@@ -110,6 +131,113 @@ class SandboxManager:
     @staticmethod
     def supports_hidraw_devices() -> bool:
         return os.path.isdir("/dev/hidraw")
+
+    @staticmethod
+    def supports_webcam() -> bool:
+        return os.path.exists("/dev/video0")
+
+    @staticmethod
+    def dbus_proxy_available() -> bool:
+        return bool(shutil.which("xdg-dbus-proxy"))
+
+    def _host_bus_socket(self) -> Optional[str]:
+        if not self.__xdg_runtime_dir:
+            return None
+        socket = os.path.join(self.__xdg_runtime_dir, "bus")
+        return socket if os.path.exists(socket) else None
+
+    def _host_bus_address(self, socket: Optional[str]) -> Optional[str]:
+        address = os.environ.get("DBUS_SESSION_BUS_ADDRESS")
+        if address:
+            return address
+        if socket:
+            return f"unix:path={socket}"
+        return None
+
+    def _start_dbus_proxy(self) -> Optional[str]:
+        """Start a filtered D-Bus proxy for this sandbox and return its socket."""
+        with self._proxy_lock:
+            if self._proxy_socket is not None:
+                return self._proxy_socket
+            if not self.use_dbus_proxy or not self.__xdg_runtime_dir:
+                return None
+            proxy = shutil.which("xdg-dbus-proxy")
+            host_socket = self._host_bus_socket()
+            address = self._host_bus_address(host_socket)
+            if not proxy or not address:
+                return None
+            try:
+                proxy_dir = tempfile.mkdtemp(
+                    prefix=".bottles-dbus-", dir=self.__xdg_runtime_dir
+                )
+            except OSError:
+                return None
+            socket_path = os.path.join(proxy_dir, "bus")
+            argv = [proxy, address, socket_path, "--filter"]
+            argv.extend(f"--talk={name}" for name in self.dbus_talk)
+            try:
+                process = subprocess.Popen(
+                    argv,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    start_new_session=True,
+                )
+            except OSError:
+                shutil.rmtree(proxy_dir, ignore_errors=True)
+                return None
+            deadline = time.monotonic() + 1.0
+            while time.monotonic() < deadline:
+                if os.path.exists(socket_path):
+                    break
+                if process.poll() is not None:
+                    break
+                time.sleep(0.02)
+            if process.poll() is not None or not os.path.exists(socket_path):
+                try:
+                    process.terminate()
+                    process.wait(timeout=1)
+                except (OSError, subprocess.TimeoutExpired):
+                    process.kill()
+                shutil.rmtree(proxy_dir, ignore_errors=True)
+                return None
+            self._proxy_process = process
+            self._proxy_dir = proxy_dir
+            self._proxy_socket = socket_path
+            atexit.register(self.close_dbus_proxy)
+            return socket_path
+
+    def close_dbus_proxy(self) -> None:
+        with self._proxy_lock:
+            process = self._proxy_process
+            proxy_dir = self._proxy_dir
+            self._proxy_process = None
+            self._proxy_dir = None
+            self._proxy_socket = None
+        if process is not None:
+            try:
+                process.terminate()
+                process.wait(timeout=1)
+            except (OSError, subprocess.TimeoutExpired):
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+        if proxy_dir and os.path.basename(proxy_dir).startswith(".bottles-dbus-"):
+            shutil.rmtree(proxy_dir, ignore_errors=True)
+
+    def watch_process(self, process: subprocess.Popen) -> None:
+        """Stop the D-Bus proxy when *process* exits."""
+        if self._proxy_process is None:
+            return
+
+        def wait_for_exit():
+            try:
+                process.wait()
+            except Exception:
+                pass
+            self.close_dbus_proxy()
+
+        threading.Thread(target=wait_for_exit, daemon=True).start()
 
     def __get_bwrap_args(self) -> List[str]:
         args = ["bwrap", "--unshare-all", "--die-with-parent"]
@@ -187,25 +315,40 @@ class SandboxManager:
             if p and os.path.exists(p):
                 args.extend(["--bind", p, p])
 
-        # D-Bus session socket (needed for desktop portal / browser handover / display / sound forwarding)
+        # D-Bus access (portal / browser handover / display / sound). Prefer a
+        # filtered xdg-dbus-proxy bus so the sandbox never sees the full session
+        # bus. Fall back to the host bus socket only if the proxy is unavailable.
         if (self.share_display or self.share_sound) and self.__xdg_runtime_dir:
-            dbus_socket = os.path.join(self.__xdg_runtime_dir, "bus")
-            if os.path.exists(dbus_socket):
-                args.extend(["--bind", dbus_socket, dbus_socket])
+            proxy_socket = self._start_dbus_proxy()
+            if proxy_socket is not None:
+                proxy_dir = os.path.dirname(proxy_socket)
+                args.extend(["--dir", proxy_dir])
+                args.extend(["--bind", proxy_dir, proxy_dir])
                 args.extend(
                     [
                         "--setenv",
                         "DBUS_SESSION_BUS_ADDRESS",
-                        f"unix:path={dbus_socket}",
+                        f"unix:path={proxy_socket}",
                     ]
                 )
+            else:
+                dbus_socket = os.path.join(self.__xdg_runtime_dir, "bus")
+                if os.path.exists(dbus_socket):
+                    args.extend(["--bind", dbus_socket, dbus_socket])
+                    args.extend(
+                        [
+                            "--setenv",
+                            "DBUS_SESSION_BUS_ADDRESS",
+                            f"unix:path={dbus_socket}",
+                        ]
+                    )
             doc_socket = os.path.join(self.__xdg_runtime_dir, "doc")
             if os.path.exists(doc_socket):
                 args.extend(["--bind", doc_socket, doc_socket])
 
             # Export the runtime dir itself so tools inside the sandbox can
             # locate sockets by convention (bus, doc, pulse, pipewire). The
-            # browser handoff wrapper also uses it as its handoff log location.
+            # browser handoff wrapper also uses it as the handoff log location.
             args.extend(["--setenv", "XDG_RUNTIME_DIR", self.__xdg_runtime_dir])
 
         # Networking (the --share-net/--unshare-net flag is emitted once, below)
@@ -226,6 +369,9 @@ class SandboxManager:
                 display_num = x_display.split(":")[-1].split(".")[0]
                 x_socket = f"/tmp/.X11-unix/X{display_num}"
                 if os.path.exists(x_socket):
+                    # /tmp is a fresh tmpfs inside the sandbox; create the
+                    # parent directory before mounting the X11 socket.
+                    args.extend(["--dir", "/tmp/.X11-unix"])
                     args.extend(["--bind", x_socket, x_socket])
                 xauth = os.environ.get("XAUTHORITY") or os.path.expanduser(
                     "~/.Xauthority"
@@ -320,7 +466,7 @@ class SandboxManager:
         elif self.share_usb and self.supports_usb_devices():
             args.extend(["--dev-bind", "/dev/bus/usb", "/dev/bus/usb"])
 
-        if self.share_display and os.path.exists("/dev/video0"):
+        if self.share_webcam and self.supports_webcam():
             args.extend(["--dev-bind", "/dev/video0", "/dev/video0"])
 
         if self.share_net:
@@ -380,6 +526,7 @@ class SandboxManager:
         prefix = self.track_prefix or self.envs.get("WINEPREFIX")
         if prefix:
             self._running.setdefault(prefix, []).append(proc)
+        self.watch_process(proc)
 
         return proc
 

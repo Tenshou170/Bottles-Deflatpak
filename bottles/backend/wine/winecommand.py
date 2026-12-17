@@ -1500,8 +1500,11 @@ raise SystemExit(status if status >= 0 else 128 - status)
             share_paths_ro=[p for p in share_paths_ro if p],
             share_net=self.config.Sandbox.share_net,
             share_sound=self.config.Sandbox.share_sound,
-            share_display=True,
-            share_gpu=True,
+            share_display=self.config.Sandbox.share_display,
+            share_gpu=self.config.Sandbox.share_gpu,
+            share_user=self.config.Sandbox.share_user,
+            share_host_ro=self.config.Sandbox.share_host_ro,
+            share_webcam=self.config.Sandbox.share_webcam,
             share_input=self.config.Sandbox.share_input or hidraw_selected,
             share_usb=self.config.Sandbox.share_usb or hidraw_selected,
             share_hidraw=hidraw_selected,
@@ -1543,11 +1546,14 @@ raise SystemExit(status if status >= 0 else 128 - status)
                     sandbox_command = sandbox.get_cmd(self.command)
                 except SandboxUnavailableError as error:
                     return Result(False, message=str(error))
-                return Result(
-                    status=TerminalUtils().execute(
-                        sandbox_command, self.env, self.colors, self.cwd
+                try:
+                    return Result(
+                        status=TerminalUtils().execute(
+                            sandbox_command, self.env, self.colors, self.cwd
+                        )
                     )
-                )
+                finally:
+                    sandbox.close_dbus_proxy()
             else:
                 return Result(
                     status=TerminalUtils().execute(

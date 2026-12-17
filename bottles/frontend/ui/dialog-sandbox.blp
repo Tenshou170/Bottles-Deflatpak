@@ -73,6 +73,26 @@ template $SandboxDialog: Adw.Window {
             valign: center;
           }
         }
+
+        Adw.ActionRow row_webcam {
+          title: _("Share Webcam");
+          subtitle: _("Programs in this bottle can use the camera while enabled.");
+          activatable-widget: switch_webcam;
+
+          Switch switch_webcam {
+            valign: center;
+          }
+        }
+
+        Adw.ActionRow row_home {
+          title: _("Share Home Directory");
+          subtitle: _("Gives programs full read and write access to your home folder. This weakens the sandbox.");
+          activatable-widget: switch_home;
+
+          Switch switch_home {
+            valign: center;
+          }
+        }
       }
 
       Adw.PreferencesGroup group_hidraw {

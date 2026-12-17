@@ -20,6 +20,13 @@ from bottles.backend.umu import executor as executor_module
 from bottles.backend.managers import sandbox as sandbox_module
 
 
+@pytest.fixture(autouse=True)
+def disable_dbus_proxy(monkeypatch):
+    monkeypatch.setattr(
+        sandbox_module.SandboxManager, "_start_dbus_proxy", lambda self: None
+    )
+
+
 def _game(repository, tmp_path, environment=None, sandbox=False, share_net=False):
     return repository.new_game(
         "Example",

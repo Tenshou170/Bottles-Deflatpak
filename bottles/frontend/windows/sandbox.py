@@ -35,6 +35,10 @@ class SandboxDialog(Adw.Window):
     switch_input = Gtk.Template.Child()
     row_usb = Gtk.Template.Child()
     switch_usb = Gtk.Template.Child()
+    row_webcam = Gtk.Template.Child()
+    switch_webcam = Gtk.Template.Child()
+    row_home = Gtk.Template.Child()
+    switch_home = Gtk.Template.Child()
     group_hidraw = Gtk.Template.Child()
 
     # endregion
@@ -57,6 +61,8 @@ class SandboxDialog(Adw.Window):
         self.switch_sound.connect("state-set", self.__set_flag, "share_sound")
         self.switch_input.connect("state-set", self.__set_flag, "share_input")
         self.switch_usb.connect("state-set", self.__set_flag, "share_usb")
+        self.switch_webcam.connect("state-set", self.__set_flag, "share_webcam")
+        self.switch_home.connect("state-set", self.__set_flag, "share_user")
 
     def __set_flag(self, widget, state, flag):
         if self.__updating_device_rows:
@@ -180,8 +186,14 @@ class SandboxDialog(Adw.Window):
         self.switch_net.set_active(config.Sandbox.share_net)
         self.switch_gpu.set_active(config.Sandbox.share_gpu)
         self.switch_sound.set_active(config.Sandbox.share_sound)
+        self.switch_webcam.set_active(config.Sandbox.share_webcam)
+        self.switch_home.set_active(config.Sandbox.share_user)
         self.__populate_hidraw_devices()
         self.__update_device_permissions()
+        if not SandboxManager.supports_webcam():
+            self.switch_webcam.set_active(False)
+            self.row_webcam.set_sensitive(False)
+            self.row_webcam.set_subtitle(_("No camera is available on this system."))
         if not SandboxManager.supports_input_devices():
             self.row_input.set_sensitive(False)
             self.row_input.set_subtitle(
