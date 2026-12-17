@@ -35,6 +35,7 @@ bottles_sources = [
   'winebridgeupdate.py',
   'upgradeversioning.py',
   'umu.py',
+  'umu_helpers.py',
   'vmtouch.py',
   'window.py',
   'versioning_settings.py',
