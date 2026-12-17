@@ -64,6 +64,7 @@ Depends: ${python3:Depends},
          libzstd1,
          gir1.2-gdkpixbuf-2.0,
          bubblewrap,
+         xdg-dbus-proxy,
          umu-launcher
 Recommends: gamemode,
             mangohud,

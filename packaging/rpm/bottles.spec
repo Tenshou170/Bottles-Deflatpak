@@ -39,6 +39,7 @@ Requires:       libportal
 Requires:       libportal-gtk4
 Requires:       libzstd
 Requires:       bubblewrap              %dnl # needed for native sandboxing
+Requires:       xdg-dbus-proxy          %dnl # filtered session bus for the native sandbox
 Requires:       umu-launcher            %dnl # needed for UMU support
 
 # Use `generate_requires.sh` to generate Python runtime dependencies

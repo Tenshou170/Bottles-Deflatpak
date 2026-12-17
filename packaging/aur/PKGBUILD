@@ -39,6 +39,7 @@ depends=(
   python-yara
   vkbasalt-cli
   bubblewrap
+  xdg-dbus-proxy
   umu-launcher
   zstd
   xorg-xdpyinfo
