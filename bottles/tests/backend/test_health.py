@@ -90,6 +90,7 @@ def test_sandbox_readiness_probes_user_namespaces(
     monkeypatch.setattr(health_module.shutil, "which", lambda _tool: "/usr/bin/bwrap")
     monkeypatch.setattr(health_module.subprocess, "run", run)
     checker = object.__new__(HealthChecker)
+    checker.is_apparmor_userns_restricted = staticmethod(lambda: False)
 
     checker.check_sandbox_readiness()
 
