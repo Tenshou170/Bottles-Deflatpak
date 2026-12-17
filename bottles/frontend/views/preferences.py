@@ -16,6 +16,7 @@
 #
 
 import os
+import shutil
 import subprocess
 from gettext import gettext as _
 from gettext import ngettext
@@ -26,6 +27,8 @@ from gi.repository import Adw, Gio, GLib, Gtk
 from bottles.backend.globals import Paths
 from bottles.backend.managers.data import DataManager, UserDataKeys
 from bottles.backend.state import EventManager, Events
+from bottles.backend.logger import Logger
+from bottles.backend.utils import handoff
 from bottles.backend.utils.generic import sort_by_version
 from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.utils.threading import RunAsync
@@ -36,6 +39,9 @@ from bottles.frontend.utils.localization import (
 )
 from bottles.frontend.utils.umu import UmuFrontendProvider
 from bottles.frontend.widgets.component import ComponentEntry, ComponentExpander
+
+
+logging = Logger()
 
 
 @Gtk.Template(resource_path="/com/usebottles/bottles/preferences.ui")
@@ -427,7 +433,7 @@ class PreferencesWindow(Adw.PreferencesDialog):
         self.settings.set_int("eagle-scan-limit", int(spin_row.get_value()))
 
     def __open_steam_proton_doc(self, widget):
-        Gio.AppInfo.launch_default_for_uri(
+        handoff.open_uri_on_host(
             "https://docs.usebottles.com/bottles/steam-proton-manager", None
         )
 
@@ -636,7 +642,16 @@ class PreferencesWindow(Adw.PreferencesDialog):
             environment = get_ui_language_environment(
                 self.settings.get_string("ui-language")
             )
-            subprocess.Popen("sleep 1 && bottles & disown", shell=True, env=environment)
+
+            def spawn_restarted_app():
+                binary = shutil.which("bottles") or "bottles"
+                try:
+                    subprocess.Popen([binary], env=environment, start_new_session=True)
+                except OSError as error:
+                    logging.error(f"Could not restart Bottles: {error}")
+                return GLib.SOURCE_REMOVE
+
+            GLib.timeout_add(1000, spawn_restarted_app)
             self.window.proper_close()
         widget.destroy()
 

@@ -16,7 +16,7 @@
 #
 
 import os
-import subprocess
+import signal as signal_module
 
 
 class Proc:
@@ -63,11 +63,10 @@ class Proc:
             return ""
 
     def kill(self, signal: int = 15):
-        subprocess.Popen(
-            ["kill", f"-{signal}", str(self.pid)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+        try:
+            os.kill(int(self.pid), signal)
+        except (OSError, ValueError):
+            pass
 
 
 class ProcUtils:
@@ -102,3 +101,11 @@ class ProcUtils:
     @staticmethod
     def get_by_pid(pid):
         return Proc(pid)
+
+    @staticmethod
+    def kill_by_name(name: str, signal: int = signal_module.SIGTERM) -> None:
+        """Send a signal to every process whose /proc name contains name."""
+        if not name:
+            return
+        for proc in ProcUtils.get_by_name(name):
+            proc.kill(signal)

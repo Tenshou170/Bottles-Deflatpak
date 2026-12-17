@@ -46,19 +46,24 @@ class GPUUtils:
     def __init__(self):
         self.vk = VulkanUtils()
 
+    @staticmethod
+    def _lspci_output() -> str:
+        if not shutil.which("lspci"):
+            return ""
+        try:
+            return subprocess.check_output(["lspci"], text=True)
+        except (subprocess.CalledProcessError, OSError):
+            return ""
+
     def list_all(self):
         found = []
         if not shutil.which("lspci"):
             logging.warning("lspci not found, cannot detect GPUs natively via lspci.")
             return found
-        try:
-            stdout = subprocess.check_output(["lspci"], text=True)
-            for _vendor in self.__vendors:
-                if self.__vendors[_vendor] in stdout:
-                    found.append(_vendor)
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            pass
-
+        stdout = self._lspci_output()
+        for _vendor in self.__vendors:
+            if self.__vendors[_vendor] in stdout:
+                found.append(_vendor)
         return found
 
     @staticmethod
@@ -75,14 +80,12 @@ class GPUUtils:
     def is_nouveau():
         if os.path.isdir("/sys/module/nouveau"):
             return True
-        _proc = subprocess.Popen(
-            "lsmod | grep nouveau",
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            shell=True,
-        )
-        stdout, stderr = _proc.communicate()
-        if len(stdout) > 0:
+        try:
+            with open("/proc/modules", encoding="utf-8", errors="replace") as source:
+                modules = {line.split(" ", 1)[0] for line in source if line.strip()}
+        except OSError:
+            modules = set()
+        if "nouveau" in modules:
             logging.warning("Nouveau driver detected, this may cause issues")
             return True
         return False
@@ -123,14 +126,11 @@ class GPUUtils:
             gpus["nvidia"]["envs"] = {"DRI_PRIME": "1"}
             gpus["nvidia"]["icd"] = nouveau_icd
 
-        try:
-            stdout = subprocess.check_output(["lspci"], text=True)
-            for _check in checks:
-                if re.search(checks[_check]["query"], stdout, re.IGNORECASE):
-                    found.append(_check)
-                    result["vendors"][_check] = gpus[_check]
-        except (subprocess.CalledProcessError, FileNotFoundError):
-            pass
+        stdout = self._lspci_output()
+        for _check in checks:
+            if re.search(checks[_check]["query"], stdout, re.IGNORECASE):
+                found.append(_check)
+                result["vendors"][_check] = gpus[_check]
 
         if len(found) >= 2:
             _discrete = self.assume_discrete(found)
