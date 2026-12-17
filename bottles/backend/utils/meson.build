@@ -28,8 +28,10 @@ bottles_sources = [
   'lsfgvk.py',
   'singleton.py',
   'umu.py',
+  'handoff_wrapper.sh.in',
   'handoff.py',
-  'handoff_wrapper.sh.in'
+  'autostart.py',
+  'languages.py'
 ]
 
 install_data(bottles_sources, install_dir: utilsdir)

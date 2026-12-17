@@ -451,7 +451,9 @@ def test_get_autostart_programs_filters_disabled_and_removed_entries():
 
 def test_set_autostart_entry_for_native_install(tmp_path, monkeypatch):
     monkeypatch.setattr(GLib, "get_user_config_dir", lambda: str(tmp_path))
-    monkeypatch.setattr(manager, "APP_ID", "com.usebottles.bottles")
+    monkeypatch.setattr(
+        "bottles.backend.utils.autostart.APP_ID", "com.usebottles.bottles"
+    )
 
     assert ManagerUtils.set_autostart_entry(True)
 
