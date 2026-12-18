@@ -60,7 +60,7 @@ try:
     from gi.repository import Xdp
 
     portal = Xdp.Portal()
-except (ImportError, ValueError):
+except (ImportError, ValueError, GLib.Error):
     Xdp = None
     portal = None
     logging.warning(
@@ -581,6 +581,8 @@ def is_cancelled_portal_error(error: GLib.Error) -> bool:
 
 
 def get_portal_desktop_entry_state(config, program: dict) -> Optional[bool]:
+    if portal is None:
+        return None
     desktop_entry_id = get_desktop_entry_id(config, program)
     try:
         portal.dynamic_launcher_get_desktop_entry(desktop_entry_id)
@@ -672,6 +674,8 @@ def has_desktop_entry(config, program: dict) -> Optional[bool]:
 
 def remove_desktop_entry(config, program: dict) -> bool:
     desktop_entry_id = get_desktop_entry_id(config, program)
+    if portal is None:
+        return remove_manual_desktop_entry(config, program)
     portal_state = get_portal_desktop_entry_state(config, program)
     if portal_state is False:
         # The portal has no launcher for this program: only a leftover
@@ -812,6 +816,21 @@ def create_desktop_entry(
 
         notify_created("manual", paths, "\n".join(errors))
 
+    if icon != "com.usebottles.bottles-program" and not os.path.exists(icon):
+        logging.warning(f"Icon file not found: {icon}. Falling back to default.")
+        icon = "com.usebottles.bottles-program"
+
+    try:
+        validate_desktop_entry_value(icon)
+    except ValueError as error:
+        logging.error(f"Failed to create desktop entry: {error}")
+        notify_failed()
+        return
+
+    if portal is None:
+        create_manual_fallback(icon)
+        return
+
     portal_entry_state = get_portal_desktop_entry_state(config, program)
     if portal_entry_state is None:
         logging.warning("Could not determine the Dynamic Launcher state.")
@@ -862,17 +881,6 @@ def create_desktop_entry(
                 create_manual_fallback(icon)
             else:
                 notify_failed()
-
-    if icon != "com.usebottles.bottles-program" and not os.path.exists(icon):
-        logging.warning(f"Icon file not found: {icon}. Falling back to default.")
-        icon = "com.usebottles.bottles-program"
-
-    try:
-        validate_desktop_entry_value(icon)
-    except ValueError as error:
-        logging.error(f"Failed to create desktop entry: {error}")
-        notify_failed()
-        return
 
     _icon = _get_portal_icon(icon)
 
