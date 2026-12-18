@@ -658,12 +658,12 @@ class CLI:
         if action == "list":
             res = vm.list_states(bottle, check_dirty=True)
             data = res.data if getattr(res, "data", None) else {}
-            if self.args.json:
-                sys.stdout.write(json.dumps(data) + "\n")
-                return
             if not getattr(res, "status", False):
                 sys.stderr.write(f"{res.message}\n")
                 raise SystemExit(1)
+            if self.args.json:
+                sys.stdout.write(json.dumps(data) + "\n")
+                return
             if data.get("active_branch"):
                 sys.stdout.write(f"branch: {data['active_branch']}\n")
             active = data.get("state_id") or ""
@@ -993,9 +993,11 @@ class CLI:
         bottle = mng.local_bottles[_bottle]
 
         if _params is not None:
-            _params = _params.split(",")
-            _params = [p.split(":") for p in _params]
-            for k, v in _params:
+            for param in _params.split(","):
+                if ":" not in param:
+                    sys.stderr.write(f"Invalid parameter {param}; expected key:value\n")
+                    exit(1)
+                k, v = param.split(":", 1)
                 if k == "d7vk":
                     sys.stderr.write("Use --d7vk to change D7VK\n")
                     sys.exit(1)
@@ -1027,7 +1029,12 @@ class CLI:
             mng.update_config(bottle, k, v, scope="Environment_Variables")
 
         if _win is not None:
-            RegKeys(bottle).lg_set_windows(_win)
+            try:
+                RegKeys(bottle).lg_set_windows(_win)
+            except ValueError as error:
+                sys.stderr.write(f"{error}\n")
+                sys.exit(1)
+            mng.update_config(bottle, "Windows", _win)
 
         if _runner is not None:
             Runner.runner_update(bottle, mng, _runner)
@@ -1083,7 +1090,7 @@ class CLI:
                 exit(1)
 
             if mng.install_dll_component(bottle, "latencyflex", version=_latencyflex):
-                mng.update_config(bottle, "LatencyFlex", _latencyflex)
+                mng.update_config(bottle, "LatencyFleX", _latencyflex)
 
     # endregion
 
