@@ -1100,6 +1100,12 @@ raise SystemExit(status if status >= 0 else 128 - status)
         share_paths_ro = [Paths.runners, Paths.temp]
         if os.path.isdir(Paths.helpers):
             share_paths_ro.append(Paths.helpers)
+        if os.path.isdir(Paths.winebridge):
+            share_paths_ro.append(Paths.winebridge)
+        if os.path.isdir(Paths.runtimes):
+            share_paths_ro.append(Paths.runtimes)
+        if os.path.isdir(Paths.latencyflex):
+            share_paths_ro.append(Paths.latencyflex)
 
         runner_root = (
             self.config.RunnerPath

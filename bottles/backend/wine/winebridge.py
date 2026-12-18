@@ -27,7 +27,7 @@ class WineBridge(WineProgram):
         args = "getProcs"
         processes = []
 
-        if not self.__wineserver_status:
+        if not self.__wineserver_status():
             return processes
 
         res = self.launch(args=args, communicate=True, action_name="get_procs")

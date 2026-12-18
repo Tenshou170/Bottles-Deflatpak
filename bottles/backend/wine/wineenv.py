@@ -29,6 +29,7 @@ class WineEnv:
         self, clean: bool = False, allowed_keys: Optional[Iterable[str]] = None
     ):
         self.__env = {}
+        self.__result = {"envs": {}, "overrides": []}
         if clean:
             return
 
