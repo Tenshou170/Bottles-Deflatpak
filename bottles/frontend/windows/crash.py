@@ -38,7 +38,7 @@ class SimilarReportEntry(Adw.ActionRow):
 
     @staticmethod
     def __on_btn_report_clicked(button, report):
-        handoff.open_uri_on_host(report["html_url"], None)
+        handoff.open_uri_on_host(report["html_url"])
 
 
 @Gtk.Template(resource_path="/com/usebottles/bottles/dialog-crash-report.ui")
@@ -169,5 +169,5 @@ class CrashReportDialog(Adw.Window):
 
     def __open_github(self, widget, log):
         handoff.open_uri_on_host(
-            "https://github.com/Tenshou170/bottles-native-plus/issues/new/choose", None
+            "https://github.com/Tenshou170/bottles-native-plus/issues/new/choose"
         )

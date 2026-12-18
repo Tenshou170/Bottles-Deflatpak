@@ -223,7 +223,6 @@ class EagleView(Gtk.Box):
         details = data.get("details", {})
 
         self.group_results.set_visible(True)
-        self.group_donate.set_visible(res.status)
 
         # Clear existing rows
         if self._results_rows:

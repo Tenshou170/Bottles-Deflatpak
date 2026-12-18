@@ -373,7 +373,7 @@ class Bottles(Adw.Application):
         logging.info(
             _("[Help] request received."),
         )
-        handoff.open_uri_on_host("https://docs.usebottles.com", None)
+        handoff.open_uri_on_host("https://docs.usebottles.com")
 
     def __refresh(self, action=None, param=None):
         """

@@ -174,7 +174,7 @@ class BottlesWindow(Adw.ApplicationWindow):
         )
 
     def __open_donation_page(self, *_args):
-        handoff.open_uri_on_host("https://usebottles.com/funding/", None)
+        handoff.open_uri_on_host("https://usebottles.com/funding/")
 
     @Gtk.Template.Callback()
     def on_close_request(self, *args):
@@ -697,4 +697,4 @@ class BottlesWindow(Adw.ApplicationWindow):
 
     @staticmethod
     def open_url(widget, url):
-        handoff.open_uri_on_host(url, None)
+        handoff.open_uri_on_host(url)

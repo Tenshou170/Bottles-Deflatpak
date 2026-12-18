@@ -48,7 +48,7 @@ class PlaytimeChartMonthly(Gtk.Box):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, **kwargs)
 
-        self._monthly_data: List[int] = []
+        self._daily_data: List[int] = []
         self._chart_data: Dict[str, Any] = {}
         self._hover_x: float = 0
         self._hover_y: float = 0
@@ -91,8 +91,8 @@ class PlaytimeChartMonthly(Gtk.Box):
             chart_area = self._chart_box.get_first_child()
             if chart_area:
                 chart_area.queue_draw()
-        if hasattr(self, "_day_labels_area"):
-            self._day_labels_area.queue_draw()
+        if hasattr(self, "_month_labels_area"):
+            self._month_labels_area.queue_draw()
 
     def _build_ui(self) -> None:
         """Build the chart UI structure."""

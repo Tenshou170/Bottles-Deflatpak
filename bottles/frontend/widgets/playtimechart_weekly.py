@@ -47,7 +47,7 @@ class PlaytimeChartWeekly(Gtk.Box):
     def __init__(self, **kwargs: Any) -> None:
         super().__init__(orientation=Gtk.Orientation.VERTICAL, **kwargs)
 
-        self._weekly_data: List[int] = []
+        self._daily_data: List[int] = []
         self._chart_data: Dict[str, Any] = {}
         self._hover_x: float = 0
         self._hover_y: float = 0

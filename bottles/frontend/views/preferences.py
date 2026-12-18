@@ -434,7 +434,7 @@ class PreferencesWindow(Adw.PreferencesDialog):
 
     def __open_steam_proton_doc(self, widget):
         handoff.open_uri_on_host(
-            "https://docs.usebottles.com/bottles/steam-proton-manager", None
+            "https://docs.usebottles.com/bottles/steam-proton-manager"
         )
 
     def __update_umu_status(self, refresh=False):
@@ -643,15 +643,15 @@ class PreferencesWindow(Adw.PreferencesDialog):
                 self.settings.get_string("ui-language")
             )
 
-            def spawn_restarted_app():
-                binary = shutil.which("bottles") or "bottles"
-                try:
-                    subprocess.Popen([binary], env=environment, start_new_session=True)
-                except OSError as error:
-                    logging.error(f"Could not restart Bottles: {error}")
-                return GLib.SOURCE_REMOVE
-
-            GLib.timeout_add(1000, spawn_restarted_app)
+            binary = shutil.which("bottles") or "bottles"
+            try:
+                subprocess.Popen(
+                    ["/bin/sh", "-c", 'sleep 1; exec "$1"', "sh", binary],
+                    env=environment,
+                    start_new_session=True,
+                )
+            except OSError as error:
+                logging.error(f"Could not restart Bottles: {error}")
             self.window.proper_close()
         widget.destroy()
 

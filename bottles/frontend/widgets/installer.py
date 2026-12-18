@@ -100,7 +100,7 @@ class InstallerEntry(Adw.ActionRow):
 
     @staticmethod
     def __open_bug_report(widget):
-        handoff.open_uri_on_host("https://github.com/bottlesdevs/programs/issues", None)
+        handoff.open_uri_on_host("https://github.com/bottlesdevs/programs/issues")
 
     def __execute_installer(self, widget):
         InstallerDialog(self.window, self.config, self.installer).present()

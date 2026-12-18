@@ -90,8 +90,8 @@ class PlaytimeChartHourly(Gtk.Box):
             chart_area = self._chart_box.get_first_child()
             if chart_area:
                 chart_area.queue_draw()
-        if hasattr(self, "_day_labels_area"):
-            self._day_labels_area.queue_draw()
+        if hasattr(self, "_hour_labels_area"):
+            self._hour_labels_area.queue_draw()
 
     def _build_ui(self) -> None:
         """Build the chart UI structure."""
