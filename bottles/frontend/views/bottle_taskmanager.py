@@ -20,6 +20,7 @@ from typing import Optional
 from gi.repository import Gtk
 
 from bottles.backend.models.config import BottleConfig
+from bottles.backend.models.result import Result
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.wine.winebridge import WineBridge
 from bottles.backend.wine.winedbg import WineDbg
@@ -78,22 +79,27 @@ class TaskManagerView(Gtk.ScrolledWindow):
     def show_kill_btn(self, widget):
         selected = self.treeview_processes.get_selection()
         model, treeiter = selected.get_selected()
-        if model is None or len(model) == 0:
+        if model is None or treeiter is None or len(model) == 0:
             self.btn_kill.set_sensitive(False)
             return
         self.btn_kill.set_sensitive(True)
 
-    def update(self, widget=False, config: Optional[BottleConfig] = None):
+    def update(
+        self,
+        widget=False,
+        config: Optional[BottleConfig] = None,
+        callback=None,
+    ):
         """
         This function scan for new processed and update the
         liststore_processes with the new data
         """
+        if config is None:
+            config = self.config
+        self.config = config
         self.liststore_processes.clear()
 
-        def fetch_processes(config: Optional[BottleConfig] = None):
-            if config is None:
-                config = BottleConfig()
-            self.config = config
+        def fetch_processes():
             if not config.Runner:
                 return []
 
@@ -106,8 +112,8 @@ class TaskManagerView(Gtk.ScrolledWindow):
                 processes = winedbg.get_processes()
             return processes
 
-        def update_processes(processes: list, *_args):
-            if len(processes) > 0:
+        def update_processes(processes, error=False):
+            if processes:
                 for process in processes:
                     self.liststore_processes.append(
                         [
@@ -117,25 +123,24 @@ class TaskManagerView(Gtk.ScrolledWindow):
                             # process.get("parent", "0")
                         ]
                     )
+            if callback:
+                callback(None, error)
 
-        RunAsync(task_func=fetch_processes, callback=update_processes, config=config)
+        RunAsync(task_func=fetch_processes, callback=update_processes)
 
     def sensitive_update(self, widget):
-        @GtkUtils.run_in_main_loop
-        def reset(result, error):
+        def reset(*_args):
             self.btn_update.set_sensitive(True)
 
         self.btn_update.set_sensitive(False)
-        RunAsync(
-            task_func=self.update, callback=reset, widget=False, config=self.config
-        )
+        self.update(widget=False, config=self.config, callback=reset)
 
     def kill_process(self, widget):
         winebridge = WineBridge(self.config)
         selected = self.treeview_processes.get_selection()
         model, treeiter = selected.get_selected()
 
-        if model is None:
+        if model is None or treeiter is None:
             self.btn_kill.set_sensitive(False)
             return
 
@@ -144,6 +149,12 @@ class TaskManagerView(Gtk.ScrolledWindow):
 
         @GtkUtils.run_in_main_loop
         def reset(result, error):
+            failed = error is not None or (
+                isinstance(result, Result) and not result.status
+            )
+            if failed:
+                self.btn_kill.set_sensitive(True)
+                return
             self.liststore_processes.remove(treeiter)
 
         if winebridge.is_available():
