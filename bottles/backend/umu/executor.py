@@ -241,6 +241,7 @@ class UmuExecutor:
                 "STORE": game.store,
                 "WINEPREFIX": str(prefix),
                 "BOTTLE": str(prefix),
+                "UMU_CONTAINER_NSENTER": "1",
             }
         )
         handoff.ensure_browser_helpers(proton)

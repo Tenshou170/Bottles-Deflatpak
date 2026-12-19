@@ -355,6 +355,7 @@ class WineCommand:
             env.add("PROTONPATH", self.umu_proton_path, override=True)
             env.add("GAMEID", self.umu_id, override=True)
             env.add("STORE", self.umu_store, override=True)
+            env.add("UMU_CONTAINER_NSENTER", "1", override=True)
 
         # Environment variables from argument
         if environment:
@@ -633,7 +634,7 @@ class WineCommand:
                 # The layout helpers above returned the real tree, so use it: a
                 # bottle whose files are still flat must not receive an empty
                 # pfx/ as WINEPREFIX.
-                prefix = bottle if self.umu_proton_path else str(wine_prefix)
+                prefix = str(wine_prefix)
             else:
                 prefix = str(wine_prefix)
             env.add("WINEPREFIX", prefix, override=True)
