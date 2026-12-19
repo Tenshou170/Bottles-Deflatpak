@@ -42,6 +42,9 @@ class WineBoot(WineProgram):
         if status in (-1, 0) and self.config.Parameters.sandbox:
             self.__terminate_sandbox()
 
+        if status in (-1, 0) and not self.config.Parameters.sandbox:
+            WineServer(self.config).force_kill()
+
         # No need to spin up the wineserver if we are trying to stop processes
         if status in (0, 1, 2, 11, 12) and not WineServer(self.config).is_alive():
             logging.info("There is no running wineserver.")
@@ -114,6 +117,8 @@ class WineBoot(WineProgram):
     def nv_stop_all_processes(self):
         if self.config.Parameters.sandbox:
             self.__terminate_sandbox()
+        else:
+            WineServer(self.config).force_kill()
         try:
             for pid in os.listdir("/proc"):
                 if pid.isdigit():

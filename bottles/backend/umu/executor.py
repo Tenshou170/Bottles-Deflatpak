@@ -22,6 +22,7 @@ from bottles.backend.umu.models import UmuGame
 from bottles.backend.umu.processes import prefix_has_process
 from bottles.backend.umu.proton import UmuProtonCatalog
 from bottles.backend.umu.provider import UmuInstallation
+from bottles.backend.utils import handoff
 from bottles.backend.utils import vdf
 from bottles.backend.wine.adaptive import (
     PROFILE_ENV,
@@ -239,8 +240,18 @@ class UmuExecutor:
                 "PROTONPATH": proton,
                 "STORE": game.store,
                 "WINEPREFIX": str(prefix),
+                "BOTTLE": str(prefix),
             }
         )
+        handoff.ensure_browser_helpers(proton)
+        environment["BOTTLES_HOST_ENV_VALID"] = "1"
+        for variable in handoff.HOST_ENV_VARIABLES:
+            environment[f"BOTTLES_HOST_{variable}"] = os.environ.get(variable, "")
+        current_path = environment.get("PATH") or os.environ.get(
+            "PATH", "/usr/bin:/bin"
+        )
+        if os.path.isdir(Paths.helpers):
+            environment["PATH"] = f"{Paths.helpers}:{current_path}"
         if readable_paths:
             environment["UMU_NO_RUNTIME"] = "1"
         if not prefix_only:

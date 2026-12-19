@@ -117,8 +117,16 @@ class WineServer(WineProgram):
             SandboxManager.terminate_prefix(ManagerUtils.get_bottle_path(self.config))
             return
 
-        procs = ProcUtils.get_by_env(f"WINEPREFIX={bottle}")
-        for proc in procs:
+        identities = [f"WINEPREFIX={bottle}"]
+        bottle_root = ManagerUtils.get_bottle_path(self.config)
+        if bottle_root:
+            identities.append(f"BOTTLE={bottle_root}")
+
+        procs = {}
+        for identity in identities:
+            for proc in ProcUtils.get_by_env(identity):
+                procs[proc.pid] = proc
+        for proc in procs.values():
             proc.kill(9)
 
         self.kill(9)
