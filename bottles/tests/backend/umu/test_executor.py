@@ -76,6 +76,27 @@ def _installed_proton(tmp_path, require_tool_appid=None):
     return proton
 
 
+def test_prepare_seeds_browser_handoff_for_proton(monkeypatch, tmp_path):
+    repository = UmuGameRepository(tmp_path / "umu")
+    game = _game(repository, tmp_path)
+    executor = _executor(repository, tmp_path)
+    ensured = []
+    monkeypatch.setattr(
+        executor_module.handoff,
+        "ensure_browser_helpers",
+        lambda runner_path=None: ensured.append(runner_path),
+    )
+    monkeypatch.setenv("HOME", "/host/home")
+
+    command = executor.prepare(game)
+
+    assert ensured == ["GE-Proton"]
+    assert command.env["BOTTLES_HOST_ENV_VALID"] == "1"
+    assert command.env["BOTTLES_HOST_HOME"] == "/host/home"
+    assert command.env["BOTTLE"] == str(game.prefix.resolve(repository.root))
+    assert command.env["PATH"].startswith(str(executor_module.Paths.helpers) + ":")
+
+
 def test_prepare_builds_argv_without_shell_expansion(tmp_path):
     repository = UmuGameRepository(tmp_path / "umu")
     game = _game(repository, tmp_path, {"PROTON_LOG": "1"})

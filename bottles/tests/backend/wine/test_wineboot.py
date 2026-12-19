@@ -23,6 +23,9 @@ def test_wineboot_disables_unmanaged_mono(monkeypatch):
         "bottles.backend.wine.wineboot.WineServer.is_alive", lambda _self: True
     )
     monkeypatch.setattr(
+        "bottles.backend.wine.wineboot.WineServer.force_kill", lambda _self: None
+    )
+    monkeypatch.setattr(
         "bottles.backend.wine.prefix.SteamUtils.is_proton", lambda _path: False
     )
     wineboot = WineBoot(BottleConfig())
@@ -166,6 +169,26 @@ def test_proton_helpers_skip_umu_when_launching_tools(monkeypatch, tmp_path):
     assert runner == "/usr/bin/umu-run"
     assert script is None
     assert umu == str(proton_root)
+
+
+def test_force_status_uses_native_process_kill(monkeypatch, tmp_path):
+    config = BottleConfig(Name="Test", Runner="proton-test")
+    boot = WineBoot(config)
+    calls = []
+
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineboot.WineServer.force_kill",
+        lambda self: calls.append("force"),
+    )
+    monkeypatch.setattr(
+        boot,
+        "launch",
+        lambda **kwargs: calls.append(kwargs["args"]),
+    )
+
+    boot.send_status(-1)
+
+    assert calls == ["force", "force /nogui"]
 
 
 def test_forced_dll_overrides_take_precedence(monkeypatch, tmp_path):

@@ -193,6 +193,50 @@ def test_wait_skips_a_deleted_prefix(monkeypatch, mocker, tmp_path):
     popen.assert_not_called()
 
 
+def test_force_kill_matches_wineprefix_and_bottle(monkeypatch, tmp_path):
+    bottle = tmp_path / "Bottle"
+    prefix = bottle / "pfx"
+    config = BottleConfig(Name="Test", Runner="proton-test", Path=str(bottle))
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineserver.ManagerUtils.get_wine_prefix_path",
+        lambda _config: str(prefix),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineserver.ManagerUtils.get_bottle_path",
+        lambda _config: str(bottle),
+    )
+
+    killed = []
+
+    class Process:
+        def __init__(self, pid):
+            self.pid = pid
+
+        def kill(self, signal):
+            killed.append((self.pid, signal))
+
+    calls = []
+
+    def get_by_env(identity):
+        calls.append(identity)
+        if identity.startswith("WINEPREFIX="):
+            return [Process(101), Process(101)]
+        return [Process(202)]
+
+    monkeypatch.setattr(
+        "bottles.backend.wine.wineserver.ProcUtils.get_by_env",
+        get_by_env,
+    )
+    monkeypatch.setattr(WineServer, "kill", lambda self, signal: None)
+    WineServer(config).force_kill()
+
+    assert calls == [
+        f"WINEPREFIX={prefix}",
+        f"BOTTLE={bottle}",
+    ]
+    assert killed == [(101, 9), (202, 9)]
+
+
 def test_force_kill_keeps_sandbox_launcher_cleanup(monkeypatch, mocker, tmp_path):
     config = BottleConfig(Name="Test", Runner="soda-test")
     config.Parameters.sandbox = True
