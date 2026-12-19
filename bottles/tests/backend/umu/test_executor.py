@@ -94,6 +94,7 @@ def test_prepare_seeds_browser_handoff_for_proton(monkeypatch, tmp_path):
     assert command.env["BOTTLES_HOST_ENV_VALID"] == "1"
     assert command.env["BOTTLES_HOST_HOME"] == "/host/home"
     assert command.env["BOTTLE"] == str(game.prefix.resolve(repository.root))
+    assert command.env["UMU_CONTAINER_NSENTER"] == "1"
     assert command.env["PATH"].startswith(str(executor_module.Paths.helpers) + ":")
 
 

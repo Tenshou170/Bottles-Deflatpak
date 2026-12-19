@@ -1817,8 +1817,9 @@ def test_winecommand_umu_exports_protonpath_and_gameid(monkeypatch, tmp_path):
     assert env["PROTONPATH"] == str(proton_path)
     assert env["GAMEID"] == "umu-zenlesszonezero"
     assert env["STORE"] == "none"
-    assert env["WINEPREFIX"] == str(bottle_path)
+    assert env["WINEPREFIX"] == str(bottle_path / "pfx")
     assert env["STEAM_COMPAT_DATA_PATH"] == str(bottle_path)
+    assert env["UMU_CONTAINER_NSENTER"] == "1"
     # umu-run maps GAMEID -> UMU_ID; a leftover plain "0" from the Proton
     # branch must not take precedence.
     assert env["UMU_ID"] == "umu-default"
