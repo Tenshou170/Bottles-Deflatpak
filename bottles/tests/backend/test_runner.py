@@ -17,9 +17,11 @@ def test_runner_update_unlinks_only_new_user_profile(monkeypatch, tmp_path):
     keep_link = host_documents / "keep-link"
     keep_link.symlink_to(existing_target)
 
+    wineboot_configs = []
+
     class WineBoot:
         def __init__(self, _config):
-            pass
+            wineboot_configs.append(_config)
 
         def kill(self, force_if_stalled=False):
             late_profile = users / "late-profile"
@@ -27,6 +29,7 @@ def test_runner_update_unlinks_only_new_user_profile(monkeypatch, tmp_path):
             (late_profile / "Custom").symlink_to(existing_target)
 
         def update(self):
+            assert wineboot_configs[-1].Runner == "sys-wine"
             created = users / "steamuser"
             created.mkdir()
             (created / "Documents").symlink_to(host_documents)
@@ -37,7 +40,10 @@ def test_runner_update_unlinks_only_new_user_profile(monkeypatch, tmp_path):
     class Manager:
         @staticmethod
         def update_config(config, key, value, scope=""):
-            setattr(config, key, value)
+            if scope:
+                setattr(config[scope], key, value)
+            else:
+                setattr(config, key, value)
             return Result(True, data={"config": config})
 
         @staticmethod
@@ -51,7 +57,15 @@ def test_runner_update_unlinks_only_new_user_profile(monkeypatch, tmp_path):
         Environment="Custom",
         Runner="soda-9.0",
     )
+    config.Parameters.use_umu = True
+    config.Parameters.use_proton_scripts = True
+    config.Parameters.use_steam_runtime = True
     monkeypatch.setattr(runner_module, "WineBoot", WineBoot)
+    monkeypatch.setattr(
+        runner_module.ManagerUtils,
+        "is_proton_bottle",
+        lambda _config: True,
+    )
     monkeypatch.setattr(
         runner_module.RuntimeManager, "get_runtimes", lambda _runtime: []
     )
@@ -59,6 +73,9 @@ def test_runner_update_unlinks_only_new_user_profile(monkeypatch, tmp_path):
 
     created = users / "steamuser"
     assert result.ok is True
+    assert config.Parameters.use_umu is False
+    assert config.Parameters.use_proton_scripts is False
+    assert config.Parameters.use_steam_runtime is False
     assert (existing / "Custom").is_symlink()
     assert (users / "late-profile" / "Custom").is_symlink()
     assert (created / "Documents").is_dir()
@@ -119,5 +136,8 @@ def test_runner_update_migrates_prefix_into_proton_pfx(monkeypatch, tmp_path):
 
     assert result.ok is True
     assert config.Runner == "GE-Proton"
+    assert config.Parameters.use_umu is True
+    assert config.Parameters.use_proton_scripts is True
+    assert config.Parameters.use_steam_runtime is False
     assert (root / "pfx/drive_c/users/hostuser").is_dir()
     assert not (root / "drive_c").exists()
