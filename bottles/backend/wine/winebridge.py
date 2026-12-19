@@ -17,7 +17,13 @@ class WineBridge(WineProgram):
     def __wineserver_status(self):
         return WineServer(self.config).is_alive()
 
+    def is_enabled(self) -> bool:
+        parameters = getattr(self.config, "Parameters", None)
+        return bool(getattr(parameters, "winebridge", False))
+
     def is_available(self):
+        if not self.is_enabled():
+            return False
         if os.path.isfile(self.get_command()):
             logging.info(f"{self.program} is available.")
             return True
@@ -82,4 +88,5 @@ class WineBridge(WineProgram):
             cwd=cwd,
             action_name="run_exe",
             sandbox_override=sandbox_override,
+            use_umu=None,
         )

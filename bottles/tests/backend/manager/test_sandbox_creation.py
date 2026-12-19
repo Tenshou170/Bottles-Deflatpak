@@ -100,23 +100,28 @@ def test_create_bottle_applies_sandbox_before_wineboot(monkeypatch, tmp_path, sa
 
     assert result.ok is False
     assert captured["config"].Parameters.sandbox is sandbox
+    assert captured["config"].Parameters.use_umu is False
+    assert captured["config"].Parameters.use_proton_scripts is False
+    assert captured["config"].Parameters.use_steam_runtime is False
     assert "XMODIFIERS" in captured["config"].Inherited_Environment_Variables
     assert captured["user_dir"] is True
     assert captured["steamuser"] == "hostuser"
 
 
 @pytest.mark.parametrize("with_template", [False, True])
+@pytest.mark.parametrize("steam_runtime", [False, True])
 def test_create_proton_bottle_initializes_prefix_under_pfx(
-    monkeypatch, tmp_path, with_template
+    monkeypatch, tmp_path, with_template, steam_runtime
 ):
     cancel_event = Event()
     bottle_path = tmp_path / "ProtonBottle"
     prefix_path = bottle_path / "pfx"
     template_marker = bottle_path / "drive_c" / "template-marker"
+    captured = {}
 
     class WineBoot:
-        def __init__(self, _config):
-            pass
+        def __init__(self, config):
+            captured["config"] = config
 
         def init(self):
             assert prefix_path.is_dir()
@@ -166,6 +171,11 @@ def test_create_proton_bottle_initializes_prefix_under_pfx(
     monkeypatch.setattr(manager_module, "RegKeys", lambda _config: object())
     monkeypatch.setattr(manager_module, "WineBoot", WineBoot)
     monkeypatch.setattr(manager_module, "WineServer", lambda _config: object())
+    monkeypatch.setattr(
+        manager_module.RuntimeManager,
+        "get_runtimes",
+        lambda _filter: {"steamrt4": {}} if steam_runtime else False,
+    )
 
     result = Manager.create_bottle(
         manager,
@@ -182,6 +192,9 @@ def test_create_proton_bottle_initializes_prefix_under_pfx(
     assert result.ok is False
     assert prefix_path.is_dir()
     assert not (bottle_path / "drive_c").exists()
+    assert captured["config"].Parameters.use_umu is True
+    assert captured["config"].Parameters.use_proton_scripts is True
+    assert captured["config"].Parameters.use_steam_runtime is steam_runtime
 
 
 def test_repair_keeps_existing_proton_prefix_with_a_proton_runner(

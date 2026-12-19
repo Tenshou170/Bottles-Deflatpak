@@ -50,6 +50,7 @@ from bottles.backend.managers.library import LibraryManager
 from bottles.backend.managers.playtime import ProcessSessionTracker
 from bottles.backend.managers.registry_rule import RegistryRuleManager
 from bottles.backend.managers.repository import RepositoryManager
+from bottles.backend.managers.runtime import RuntimeManager
 from bottles.backend.managers.steam import SteamManager
 from bottles.backend.managers.template import TemplateManager
 from bottles.backend.managers.ubisoftconnect import UbisoftConnectManager
@@ -2132,6 +2133,11 @@ class Manager(metaclass=Singleton):
             config.Inherited_Environment_Variables = (
                 Samples.default_inherited_environment.copy()
             )
+            if prefix_layout.is_proton:
+                config.Parameters.use_umu = True
+                config.Parameters.use_proton_scripts = True
+                if RuntimeManager.get_runtimes("steam"):
+                    config.Parameters.use_steam_runtime = True
 
         cleanup_config = config
 

@@ -64,4 +64,5 @@ class Start(WineProgram):
             minimal=False,
             action_name="run",
             sandbox_override=sandbox_override,
+            use_umu=None,
         )

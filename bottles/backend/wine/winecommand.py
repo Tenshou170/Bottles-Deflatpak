@@ -116,6 +116,7 @@ class WineCommand:
         capture_exit_code: bool = False,
         capture_stderr: bool = False,
         force_proton_script: bool = False,
+        use_umu: Optional[bool] = None,
     ):
         _environment = environment.copy()
         self.config = self._get_config(config)
@@ -136,6 +137,7 @@ class WineCommand:
         self.umu_id = umu_id
         self.umu_store = umu_store
         self.force_proton_script = force_proton_script
+        self.use_umu = use_umu
         self.proton_script: Optional[str] = None
         self.umu_proton_path: Optional[str] = None
         self.runner, self.runner_runtime = self._get_runner_info()
@@ -702,14 +704,17 @@ class WineCommand:
 
     @staticmethod
     def _resolve_runner(
-        config: BottleConfig, force_proton_script: bool = False
+        config: BottleConfig,
+        force_proton_script: bool = False,
+        use_umu: Optional[bool] = None,
     ) -> tuple[str, str, Optional[str], Optional[str]]:
         """
         Resolve the runner command for a config.
 
         Returns the runner command, its runtime, the Proton script to wrap the
         command with (when enabled, or required for prefix initialization) and
-        the Proton root to hand over to umu-run.
+        the Proton root to hand over to umu-run. Passing ``use_umu=False``
+        selects the direct runner for internal tools and skips both wrappers.
         """
         runner = ManagerUtils.get_config_runner_path(config)
         arch = config.Arch
@@ -727,7 +732,8 @@ class WineCommand:
             Additionally, check for its corresponding runtime.
             """
             runner_runtime = SteamUtils.get_associated_runtime(runner)
-            if config.Parameters.use_umu and UMUUtils.is_umu_available():
+            umu_enabled = config.Parameters.use_umu if use_umu is None else use_umu
+            if umu_enabled and not force_proton_script and UMUUtils.is_umu_available():
                 # Hand the Proton runner over to umu-run; without PROTONPATH
                 # umu-run silently picks its own default Proton instead.
                 # umu-run expects the runner ROOT (the directory holding
@@ -738,7 +744,8 @@ class WineCommand:
 
             _proton_script = os.path.join(runner, "proton")
             if os.path.isfile(_proton_script) and (
-                config.Parameters.use_proton_scripts or force_proton_script
+                (use_umu is not False and config.Parameters.use_proton_scripts)
+                or force_proton_script
             ):
                 proton_script = shlex.quote(_proton_script)
 
@@ -766,13 +773,13 @@ class WineCommand:
     @staticmethod
     def get_runner_info(config: BottleConfig) -> tuple[str, str]:
         runner, runner_runtime, _proton_script, _umu_proton_path = (
-            WineCommand._resolve_runner(config)
+            WineCommand._resolve_runner(config, use_umu=False)
         )
         return runner, runner_runtime
 
     def _get_runner_info(self) -> tuple[str, str]:
         runner, runner_runtime, proton_script, umu_proton_path = self._resolve_runner(
-            self.config, self.force_proton_script
+            self.config, self.force_proton_script, use_umu=self.use_umu
         )
         self.proton_script = proton_script
         self.umu_proton_path = umu_proton_path
@@ -822,7 +829,7 @@ class WineCommand:
 
                 if tracing_supported(config, runner):
                     runner = trace_command(config, runner, self.cwd)
-            if self.proton_script and not params.use_umu:
+            if self.proton_script:
                 command = f"{self.proton_script} run {command}"
             else:
                 command = f"{runner} {command}"

@@ -71,17 +71,24 @@ class Runner:
             return Result(status=False, data={"config": config})
 
         runner_path = ManagerUtils.get_runner_path(runner)
-        bottle_root = ManagerUtils.get_bottle_path(config)
-        target_layout = PrefixLayout.for_runner(bottle_root, runner_path)
-        target_is_proton = target_layout.is_proton
-        try:
-            # prepare() moves the tree to the layout of the new runner:
-            # pfx/ for Proton, the bottle root for plain Wine.
-            prefix_path = target_layout.prepare()
-        except OSError as error:
-            message = f"Failed to prepare prefix for runner {runner}: {error}"
-            logging.error(message)
-            return Result(False, data={"config": config}, message=message)
+        target_is_proton = ManagerUtils.is_proton_runner(runner)
+        if config.Environment == "Steam":
+            # Steam owns this pfx folder. Do not move its tree into the
+            # Bottles metadata folder or flatten it during a runner change.
+            prefix_path = ManagerUtils.get_wine_prefix_path(config)
+        else:
+            bottle_root = ManagerUtils.get_bottle_path(config)
+            target_layout = PrefixLayout.for_runner(
+                bottle_root, runner_path, proton=target_is_proton
+            )
+            try:
+                # prepare() moves the tree to the layout of the new runner:
+                # pfx/ for Proton, the bottle root for plain Wine.
+                prefix_path = target_layout.prepare()
+            except OSError as error:
+                message = f"Failed to prepare prefix for runner {runner}: {error}"
+                logging.error(message)
+                return Result(False, data={"config": config}, message=message)
 
         # update bottle config
         up_config = manager.update_config(

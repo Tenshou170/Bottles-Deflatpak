@@ -200,7 +200,7 @@ class LaunchOptionsDialog(Adw.Window):
             config.Parameters.virtual_desktop
         )
         self.global_winebridge = program_winebridge = getattr(
-            config.Parameters, "winebridge", True
+            config.Parameters, "winebridge", False
         )
 
         if self.program.get("d7vk") is not None:

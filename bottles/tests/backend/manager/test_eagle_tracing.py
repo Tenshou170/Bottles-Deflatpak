@@ -124,6 +124,7 @@ def test_every_program_launch_is_wrapped_and_tools_stay_direct(tracing_runner):
 def test_supported_tracing_bypasses_launch_bridge(tracing_runner):
     config = BottleConfig(Runner="soda-11.0-26-experimental")
     config.Parameters.eagle_tracing = True
+    config.Parameters.winebridge = True
     assert not WineExecutor(
         config, "/bottle/program.exe", program_winebridge=True
     ).use_winebridge

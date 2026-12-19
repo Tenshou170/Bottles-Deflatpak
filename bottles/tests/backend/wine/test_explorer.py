@@ -29,3 +29,4 @@ def test_virtual_desktop_wraps_hidden_program_in_background_start(monkeypatch):
         r"'C:\Program Files\Example\example.exe' --safe-mode"
     )
     assert captured["sandbox_override"] == "off"
+    assert captured["use_umu"] is None

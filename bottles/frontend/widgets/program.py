@@ -309,9 +309,12 @@ class ProgramEntry(Adw.ActionRow):
         winedbg = WineDbg(self.config)
 
         @GtkUtils.run_in_main_loop
-        def set_watcher(_result=False, _error=False):
+        def set_watcher(result=False, error=False):
             nonlocal winedbg
-            self.__reset_buttons()
+            running = bool(result) and not error
+            self.__reset_buttons(not running)
+            if not running:
+                return
 
             RunAsync(
                 winedbg.wait_for_process,

@@ -105,7 +105,7 @@ class TaskManagerView(Gtk.ScrolledWindow):
 
             winebridge = WineBridge(config)
 
-            if winebridge.is_available():
+            if winebridge.is_enabled() and winebridge.is_available():
                 processes = winebridge.get_procs()
             else:
                 winedbg = WineDbg(config)
@@ -157,7 +157,7 @@ class TaskManagerView(Gtk.ScrolledWindow):
                 return
             self.liststore_processes.remove(treeiter)
 
-        if winebridge.is_available():
+        if winebridge.is_enabled() and winebridge.is_available():
             RunAsync(task_func=winebridge.kill_proc, callback=reset, pid=pid)
         else:
             winedbg = WineDbg(self.config)

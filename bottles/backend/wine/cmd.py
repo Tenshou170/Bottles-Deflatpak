@@ -27,4 +27,5 @@ class CMD(WineProgram):
             environment=environment,
             cwd=cwd,
             action_name="run_batch",
+            use_umu=None,
         )

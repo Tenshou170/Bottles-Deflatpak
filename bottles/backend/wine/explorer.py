@@ -41,4 +41,5 @@ class Explorer(WineProgram):
             environment=environment,
             cwd=cwd,
             sandbox_override=sandbox_override,
+            use_umu=None,
         )

@@ -1,3 +1,5 @@
+import shlex
+
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.wine.wineboot import WineBoot
 from bottles.backend.wine.winecommand import WineCommand
@@ -118,6 +120,52 @@ def test_proton_script_can_be_forced_for_prefix_initialization(monkeypatch, tmp_
     assert WineCommand._resolve_runner(config, force_proton_script=True)[2] == str(
         proton_root / "proton"
     )
+
+
+def test_proton_helpers_skip_umu_when_launching_tools(monkeypatch, tmp_path):
+    proton_root = tmp_path / "DW-Proton"
+    (proton_root / "files/bin").mkdir(parents=True)
+    (proton_root / "proton").write_text("#!/bin/sh\n", encoding="utf-8")
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.ManagerUtils.get_runner_path",
+        lambda _runner: str(proton_root),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.SteamUtils.is_proton",
+        lambda _path: True,
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.SteamUtils.get_associated_runtime",
+        lambda _path: "steamrt4",
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.UMUUtils.is_umu_available",
+        lambda: True,
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.UMUUtils.get_umu_run_path",
+        lambda: "/usr/bin/umu-run",
+    )
+    config = BottleConfig(Runner="DW-Proton", Arch="win64")
+    config.Parameters.use_umu = True
+    expected_wine = shlex.quote(str(proton_root / "files/bin/wine"))
+
+    runner, _, script, umu = WineCommand._resolve_runner(config, use_umu=False)
+    assert runner == expected_wine
+    assert script is None
+    assert umu is None
+
+    runner, _, script, umu = WineCommand._resolve_runner(
+        config, force_proton_script=True
+    )
+    assert runner == expected_wine
+    assert script == str(proton_root / "proton")
+    assert umu is None
+
+    runner, _, script, umu = WineCommand._resolve_runner(config)
+    assert runner == "/usr/bin/umu-run"
+    assert script is None
+    assert umu == str(proton_root)
 
 
 def test_forced_dll_overrides_take_precedence(monkeypatch, tmp_path):

@@ -120,6 +120,7 @@ def test_winebridge_forwards_launch_context(monkeypatch):
     assert captured["environment"] == {"GAME_MODE": "1"}
     assert captured["cwd"] == r"C:\Games"
     assert captured["sandbox_override"] == "off"
+    assert captured["use_umu"] is None
 
 
 @pytest.mark.parametrize(

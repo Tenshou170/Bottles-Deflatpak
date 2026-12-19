@@ -507,6 +507,7 @@ def test_run_program_does_not_advertise_steam_to_proton_runners(monkeypatch, run
     config = _make_config()
     config.Runner = runner
     config.Parameters.use_steam_runtime = False
+    config.Parameters.winebridge = True
     program = {
         "id": "game-id",
         "name": "Game",
@@ -518,6 +519,37 @@ def test_run_program_does_not_advertise_steam_to_proton_runners(monkeypatch, run
 
     assert "SteamAppId" not in captured["environment"]
     assert result.data["use_winebridge"] is True
+
+
+def test_program_override_cannot_enable_winebridge_when_bottle_setting_is_off(
+    tmp_path,
+):
+    executable = tmp_path / "game.exe"
+    executable.touch()
+    config = _make_config()
+    config.Parameters.winebridge = False
+
+    executor = WineExecutor(
+        config=config,
+        exec_path=str(executable),
+        program_winebridge=True,
+    )
+
+    assert executor.use_winebridge is False
+
+
+def test_missing_winebridge_setting_defaults_to_off(tmp_path, monkeypatch):
+    executable = tmp_path / "game.exe"
+    executable.touch()
+    config = _make_config()
+    monkeypatch.delattr(config.Parameters, "winebridge", raising=False)
+
+    executor = WineExecutor(
+        config=config,
+        exec_path=str(executable),
+    )
+
+    assert executor.use_winebridge is False
 
 
 def test_program_dxvk_false_adds_builtin_override(tmp_path):

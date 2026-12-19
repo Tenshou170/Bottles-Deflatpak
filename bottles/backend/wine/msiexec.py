@@ -28,6 +28,7 @@ class MsiExec(WineProgram):
             terminal=terminal,
             cwd=cwd,
             action_name="install",
+            use_umu=None,
         )
 
     def repair(

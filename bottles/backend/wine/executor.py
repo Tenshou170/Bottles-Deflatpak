@@ -158,10 +158,9 @@ class WineExecutor:
         self.use_gamescope = program_gamescope
         self.use_virt_desktop = program_virt_desktop
         self.hide_console = program_hide_console
-        self.use_winebridge = (
-            program_winebridge
-            if program_winebridge is not None
-            else getattr(self.config.Parameters, "winebridge", True)
+        winebridge_enabled = bool(getattr(self.config.Parameters, "winebridge", False))
+        self.use_winebridge = winebridge_enabled and (
+            program_winebridge if program_winebridge is not None else True
         )
         if self.config.Parameters.eagle_tracing:
             from bottles.backend.managers.eagletracing import tracing_supported

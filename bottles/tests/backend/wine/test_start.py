@@ -26,6 +26,7 @@ def test_start_background_adds_switch_and_forwards_sandbox(monkeypatch):
 
     assert captured["args"][0] == (r"/b /wait 'C:\Program Files\Example\example.exe'")
     assert captured["sandbox_override"] == "off"
+    assert captured["use_umu"] is None
 
 
 def test_start_places_unix_path_after_all_options(monkeypatch):
@@ -203,6 +204,7 @@ def test_wine_program_forwards_sandbox_override(monkeypatch):
 
     assert result.status is True
     assert captured["sandbox_override"] == "off"
+    assert captured["use_umu"] is False
 
 
 def test_start_run_returns_the_launch_result(monkeypatch):

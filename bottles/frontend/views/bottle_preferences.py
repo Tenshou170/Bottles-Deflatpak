@@ -886,7 +886,7 @@ class PreferencesView(Adw.PreferencesPage):
         self.switch_adaptive_launch.handler_unblock_by_func(self.__toggle_feature_cb)
         self.switch_eagle_tracing.handler_unblock_by_func(self.__toggle_feature_cb)
         self.switch_gamescope.handler_unblock_by_func(self.__toggle_gamescope)
-        self.switch_sandbox.handler_unblock_by_func(self.__toggle_feature_cb)
+        self.switch_sandbox.handler_unblock_by_func(self.__toggle_sandbox)
         self.switch_discrete.handler_unblock_by_func(self.__toggle_feature_cb)
         self.switch_versioning_compression.handler_unblock_by_func(
             self.__toggle_versioning_compression

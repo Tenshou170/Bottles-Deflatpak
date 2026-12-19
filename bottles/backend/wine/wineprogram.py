@@ -53,6 +53,7 @@ class WineProgram:
         forced_dll_overrides: Optional[str] = None,
         sandbox_override: Optional[str] = None,
         capture_stderr: bool = False,
+        use_umu: Optional[bool] = False,
     ):
         if environment is None:
             environment = {}
@@ -85,6 +86,7 @@ class WineProgram:
             arguments=program_args,
             sandbox_override=sandbox_override,
             capture_stderr=capture_stderr,
+            use_umu=use_umu,
         )
 
         # logging.info("Executing command:", res.command)
