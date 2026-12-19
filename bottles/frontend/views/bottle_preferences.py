@@ -16,7 +16,6 @@
 #
 
 import os
-import re
 from gettext import gettext as _
 
 from gi.repository import Adw, Gdk, Gio, GObject, Gtk
@@ -45,7 +44,6 @@ from bottles.backend.utils.display import DisplayUtils
 from bottles.backend.utils.generic import is_esync_missing, is_ntsync_available
 from bottles.backend.utils.gpu import GPUUtils, GPUVendors
 from bottles.backend.utils.manager import ManagerUtils
-from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.utils.threading import RunAsync
 from bottles.backend.utils.vulkan import VulkanUtils
 from bottles.backend.wine.adaptive import is_supported_runner
@@ -1292,7 +1290,7 @@ class PreferencesView(Adw.PreferencesPage):
 
         def apply_runner():
             set_widgets_status(False)
-            if re.search("^(GE-)?Proton", runner):
+            if ManagerUtils.is_proton_runner(runner):
                 dialog = ProtonAlertDialog(self.window, run_task)
                 dialog.show()
             else:
@@ -1578,10 +1576,8 @@ class PreferencesView(Adw.PreferencesPage):
             self.queue.end_task()
 
     def __update_proton_visibility(self):
-        """Update Proton-specific rows visibility based on the active runner"""
-        runner = self.config.Runner
-        runner_path = ManagerUtils.get_runner_path(runner)
-        is_proton = SteamUtils.is_proton(runner_path)
+        """Show Proton-only options only when the bottle uses a Proton runner."""
+        is_proton = ManagerUtils.is_proton_bottle(self.config)
 
         self.row_umu.set_visible(is_proton)
         self.row_proton_scripts.set_visible(is_proton)

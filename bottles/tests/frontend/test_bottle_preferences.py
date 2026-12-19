@@ -593,3 +593,41 @@ def test_ntsync_warning_explains_fsync_fallback(
         assert "fall back to Fsync" in text
         PreferencesView._PreferencesView__update_sync_warning(view, "fsync")
         indicator.set_visible.assert_called_once_with(False)
+
+
+def test_proton_rows_follow_configured_runner(tmp_path):
+    from bottles.frontend.views.bottle_preferences import PreferencesView
+
+    proton = tmp_path / "Custom Proton"
+    proton.mkdir()
+    (proton / "toolmanifest.vdf").write_text(
+        '"manifest"\n{\n    "compatmanager_layer_name" "proton"\n}\n',
+        encoding="utf-8",
+    )
+    rows = {"row_umu": Mock(), "row_proton_scripts": Mock(), "row_proton_log": Mock()}
+
+    steam_config = BottleConfig(
+        Environment="Steam",
+        Runner="custom-name",
+        RunnerPath=str(proton),
+        Path=str(tmp_path / "compatdata/1/pfx"),
+    )
+    steam_view = SimpleNamespace(config=steam_config, **rows)
+    PreferencesView._PreferencesView__update_proton_visibility(steam_view)
+    for row in rows.values():
+        row.set_visible.assert_called_once_with(True)
+
+    wine_rows = {
+        "row_umu": Mock(),
+        "row_proton_scripts": Mock(),
+        "row_proton_log": Mock(),
+    }
+    wine_config = BottleConfig(
+        Environment="Custom",
+        Runner="sys-wine",
+        RunnerPath=str(proton),
+    )
+    wine_view = SimpleNamespace(config=wine_config, **wine_rows)
+    PreferencesView._PreferencesView__update_proton_visibility(wine_view)
+    for row in wine_rows.values():
+        row.set_visible.assert_called_once_with(False)

@@ -100,11 +100,9 @@ class BottlesBottleRow(Adw.ActionRow):
             except ValueError:
                 update_date = _("N/A")
 
-        # Check runner type by name
-        if self.config.Runner.startswith("lutris"):
-            self.runner_type = "wine"
-        else:
-            self.runner_type = "proton"
+        self.runner_type = (
+            "proton" if ManagerUtils.is_proton_bottle(self.config) else "wine"
+        )
 
         # connect signals
         self.connect("activated", self.show_details)
