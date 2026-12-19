@@ -30,10 +30,8 @@ def tracing_supported(config, wine=None):
         return False
     if wine:
         runner = os.path.dirname(os.path.dirname(shlex.split(wine)[0]))
-    elif config.get("Environment") == "Steam":
-        runner = config.get("RunnerPath", "")
     else:
-        runner = ManagerUtils.get_runner_path(config.get("Runner", ""))
+        runner = ManagerUtils.get_config_runner_path(config)
     if not runner:
         return False
     executable = os.path.join(runner, "bin", "eagle")

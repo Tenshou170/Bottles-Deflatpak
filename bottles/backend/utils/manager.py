@@ -25,6 +25,7 @@ from bottles.backend.logger import Logger
 from bottles.backend.models.config import BottleConfig
 from bottles.backend.models.result import Result
 from bottles.backend.state import SignalManager, Signals
+from bottles.backend.utils.steam import SteamUtils
 from bottles.backend.wine.prefix import PrefixError, PrefixLayout
 
 from gi.repository import Gio
@@ -56,12 +57,7 @@ class ManagerUtils:
             raise NotImplementedError("bottle type need a valid Config")
 
         if path_type == "bottle":
-            bottle_path = ManagerUtils.get_bottle_path(config)
-            if config.Environment == "Steam":
-                bottle_path = config.Path
-            else:
-                bottle_path = str(ManagerUtils.get_wine_prefix_path(config))
-            path = f"{bottle_path}/drive_c"
+            path = str(ManagerUtils.get_drive_c_path(config))
         elif component != "":
             if path_type in ["runner", "runner:proton"]:
                 path = ManagerUtils.get_runner_path(component)
@@ -97,14 +93,45 @@ class ManagerUtils:
         return os.path.join(Paths.bottles, config.Path)
 
     @staticmethod
+    def get_config_runner_path(config: BottleConfig) -> str:
+        """Return the configured runner path, including Steam prefix tools."""
+        if getattr(config, "Environment", None) == "Steam":
+            runner_path = getattr(config, "RunnerPath", "")
+            if runner_path:
+                return runner_path
+        return ManagerUtils.get_runner_path(getattr(config, "Runner", ""))
+
+    @staticmethod
+    def is_proton_runner(runner: str) -> bool:
+        """Return True when a runner name resolves to a Proton tool."""
+        return SteamUtils.is_proton(ManagerUtils.get_runner_path(runner))
+
+    @staticmethod
+    def is_proton_bottle(config: BottleConfig) -> bool:
+        """Return True when the bottle's configured runner is Proton."""
+        return SteamUtils.is_proton(ManagerUtils.get_config_runner_path(config))
+
+    @staticmethod
+    def get_prefix_layout(config: BottleConfig) -> PrefixLayout:
+        """Return the prefix layout for the bottle's configured runner.
+
+        Steam prefixes live in Steam's compatdata folder, not in Bottles'
+        bottle metadata folder. Bottles-owned bottles use their own folder.
+        """
+        runner_path = ManagerUtils.get_config_runner_path(config)
+        if getattr(config, "Environment", None) == "Steam":
+            root = SteamUtils.proton_data_path(getattr(config, "Path", ""))
+            return PrefixLayout.for_runner(root, runner_path)
+        bottle_path = Path(ManagerUtils.get_bottle_path(config))
+        return PrefixLayout.for_runner(bottle_path, runner_path)
+
+    @staticmethod
     def get_wine_prefix_path(config: BottleConfig) -> Path:
         """Return the folder that holds the bottle's Wine tree, if any."""
         if getattr(config, "Environment", None) == "Steam":
             return Path(config.Path)
 
-        bottle_path = Path(ManagerUtils.get_bottle_path(config))
-        runner_path = ManagerUtils.get_runner_path(getattr(config, "Runner", ""))
-        return PrefixLayout.for_runner(bottle_path, runner_path).tree
+        return ManagerUtils.get_prefix_layout(config).tree
 
     @staticmethod
     def get_drive_c_path(config: BottleConfig) -> Path:
@@ -123,9 +150,7 @@ class ManagerUtils:
         if getattr(config, "Environment", None) == "Steam":
             return Path(config.Path)
 
-        bottle_path = Path(ManagerUtils.get_bottle_path(config))
-        runner_path = ManagerUtils.get_runner_path(getattr(config, "Runner", ""))
-        layout = PrefixLayout.for_runner(bottle_path, runner_path)
+        layout = ManagerUtils.get_prefix_layout(config)
 
         if not layout.needs_migration:
             return layout.prepare()

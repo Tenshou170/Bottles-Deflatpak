@@ -21,10 +21,7 @@ class WineServer(WineProgram):
         if not config.Runner:
             return False
 
-        bottle = ManagerUtils.get_bottle_path(config)
-
-        if config.Environment == "Steam":
-            bottle = config.Path
+        bottle = str(ManagerUtils.get_wine_prefix_path(config))
 
         if not os.path.isdir(bottle):
             return False
@@ -46,11 +43,7 @@ class WineServer(WineProgram):
     def _run(self, args):
         config = self.config
         bottle = str(ManagerUtils.get_wine_prefix_path(config))
-        runner = ManagerUtils.get_runner_path(config.Runner)
-
-        if config.Environment == "Steam":
-            bottle = config.Path
-            runner = config.RunnerPath
+        runner = ManagerUtils.get_config_runner_path(config)
 
         if SteamUtils.is_proton(runner):
             runner = SteamUtils.get_dist_directory(runner)

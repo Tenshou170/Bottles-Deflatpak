@@ -191,11 +191,7 @@ class DLLComponent:
         return ""
 
     def __get_builtin_path(self, config: BottleConfig, system: str, dll: str):
-        runner = (
-            config.RunnerPath
-            if config.Environment == "Steam"
-            else ManagerUtils.get_runner_path(config.Runner)
-        )
+        runner = ManagerUtils.get_config_runner_path(config)
         if runner.startswith("sys-"):
             wine = shutil.which("wine")
             if not wine:

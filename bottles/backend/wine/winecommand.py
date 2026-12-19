@@ -273,20 +273,17 @@ class WineCommand:
         if environment is None:
             environment = {}
 
-        bottle = ManagerUtils.get_bottle_path(config)
-        runner_path = ManagerUtils.get_runner_path(config.Runner)
+        layout = ManagerUtils.get_prefix_layout(config)
+        bottle = str(layout.root)
+        runner_path = ManagerUtils.get_config_runner_path(config)
         proton_path = ""
-        wine_prefix = Path(bottle)
+        wine_prefix = (
+            Path(config.Path) if config.Environment == "Steam" else Path(bottle)
+        )
 
-        if config.Environment == "Steam":
-            bottle = config.Path
-            runner_path = config.RunnerPath
-
-        if SteamUtils.is_proton(runner_path):
+        if layout.is_proton:
             proton_path = runner_path
-            if config.Environment == "Steam":
-                bottle = str(SteamUtils.proton_data_path(bottle))
-            wine_prefix = SteamUtils.prepare_proton_prefix(bottle)
+            wine_prefix = layout.prepare()
             if (wine_prefix / "system.reg").is_file() and (
                 wine_prefix / "user.reg"
             ).is_file():
@@ -563,7 +560,9 @@ class WineCommand:
             env.add("DXVK_NVAPIHACK", "0")
             env.add("DXVK_ENABLE_NVAPI", "1")
 
-        self._apply_sync_environment(env, params.sync, self.runner)
+        self._apply_sync_environment(
+            env, params.sync, self.runner, proton=bool(proton_path)
+        )
 
         # Wine debug level
         if not return_steam_env:
@@ -676,7 +675,9 @@ class WineCommand:
         return resolved_env
 
     @staticmethod
-    def _apply_sync_environment(env: WineEnv, sync: str, runner: str) -> None:
+    def _apply_sync_environment(
+        env: WineEnv, sync: str, runner: str, proton: bool = True
+    ) -> None:
         if sync == "esync":
             if is_esync_missing(runner):
                 logging.warning(
@@ -686,8 +687,10 @@ class WineCommand:
             env.add("WINEESYNC", "1")
         elif sync == "fsync":
             env.add("WINEFSYNC", "1")
-            # Wine 11 runners prefer ntsync over fsync unless told not to
-            env.add("PROTON_NO_NTSYNC", "1")
+            # Proton's Wine 11 builds prefer ntsync over fsync unless told not to.
+            # Plain Wine runners do not use Proton environment variables.
+            if proton:
+                env.add("PROTON_NO_NTSYNC", "1")
         elif sync in ("wine", "ntsync"):
             if is_ntsync_available(runner):
                 env.add("WINENTSYNC", "1")
@@ -708,14 +711,11 @@ class WineCommand:
         command with (when enabled, or required for prefix initialization) and
         the Proton root to hand over to umu-run.
         """
-        runner = ManagerUtils.get_runner_path(config.Runner)
+        runner = ManagerUtils.get_config_runner_path(config)
         arch = config.Arch
         runner_runtime = ""
         proton_script: Optional[str] = None
         umu_proton_path: Optional[str] = None
-
-        if config.Environment == "Steam":
-            runner = config.RunnerPath
 
         if runner in [None, ""]:
             return "", "", None, None
@@ -1107,11 +1107,7 @@ raise SystemExit(status if status >= 0 else 128 - status)
         if os.path.isdir(Paths.latencyflex):
             share_paths_ro.append(Paths.latencyflex)
 
-        runner_root = (
-            self.config.RunnerPath
-            if self.config.Environment == "Steam" and self.config.RunnerPath
-            else ManagerUtils.get_runner_path(self.config.Runner)
-        )
+        runner_root = ManagerUtils.get_config_runner_path(self.config)
         for extra in (runner_root, self.steam_runtime_root):
             if extra and not str(extra).startswith("sys-"):
                 share_paths_ro.append(os.path.realpath(extra))

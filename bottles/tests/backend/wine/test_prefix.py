@@ -3,6 +3,9 @@ from pathlib import Path
 
 import pytest
 
+from bottles.backend.globals import Paths
+from bottles.backend.models.config import BottleConfig
+from bottles.backend.utils.manager import ManagerUtils
 from bottles.backend.wine.prefix import (
     PrefixError,
     PrefixLayout,
@@ -173,3 +176,53 @@ def test_migrating_keeps_the_newest_side_when_both_trees_exist(tmp_path: Path) -
         encoding="utf-8"
     ) == "proton"
     assert not (root / "drive_c").exists()
+
+
+def test_manager_utils_resolves_steam_runner_and_prefix_root(
+    tmp_path: Path, monkeypatch
+) -> None:
+    runner = tmp_path / "Custom Proton"
+    runner.mkdir()
+    (runner / "toolmanifest.vdf").write_text(
+        '"manifest"\n{\n    "compatmanager_layer_name" "proton"\n}\n',
+        encoding="utf-8",
+    )
+    steam_metadata = tmp_path / "bottles-steam"
+    monkeypatch.setattr(Paths, "steam", str(steam_metadata))
+    compat = tmp_path / "SteamLibrary/steamapps/compatdata/123"
+    (compat / "pfx").mkdir(parents=True)
+    config = BottleConfig(
+        Name="Game",
+        Environment="Steam",
+        CompatData="123",
+        Path=str(compat / "pfx"),
+        Runner="custom-name",
+        RunnerPath=str(runner),
+    )
+
+    layout = ManagerUtils.get_prefix_layout(config)
+
+    assert ManagerUtils.get_config_runner_path(config) == str(runner)
+    assert ManagerUtils.is_proton_bottle(config) is True
+    assert layout.is_proton is True
+    assert layout.root == compat
+    assert layout.expected_tree == compat / "pfx"
+    assert layout.tree == compat / "pfx"
+    assert ManagerUtils.get_wine_prefix_path(config) == compat / "pfx"
+    assert ManagerUtils.get_bottle_path(config) == str(steam_metadata / "123")
+
+
+def test_manager_utils_resolves_wine_prefix_root(tmp_path: Path, monkeypatch) -> None:
+    bottles = tmp_path / "bottles"
+    root = bottles / "Bottle"
+    (root / "drive_c").mkdir(parents=True)
+    monkeypatch.setattr(Paths, "bottles", str(bottles))
+    config = BottleConfig(Name="Bottle", Path="Bottle", Runner="sys-wine-11.0")
+
+    layout = ManagerUtils.get_prefix_layout(config)
+
+    assert ManagerUtils.is_proton_bottle(config) is False
+    assert layout.is_proton is False
+    assert layout.root == root
+    assert layout.expected_tree == root
+    assert ManagerUtils.get_wine_prefix_path(config) == root

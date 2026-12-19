@@ -2285,3 +2285,78 @@ def test_winecfg_reads_the_effective_windows_version(monkeypatch, output, expect
             "action_name": "get_windows_version",
         }
     ]
+
+
+def test_sync_environment_keeps_proton_ntsync_override_proton_only():
+    wine_env = WineEnv(clean=True)
+    WineCommand._apply_sync_environment(
+        wine_env, "fsync", "/runner/bin/wine", proton=False
+    )
+    wine_values = wine_env.get()["envs"]
+    assert wine_values["WINEFSYNC"] == "1"
+    assert "PROTON_NO_NTSYNC" not in wine_values
+
+    proton_env = WineEnv(clean=True)
+    WineCommand._apply_sync_environment(
+        proton_env, "fsync", "/runner/bin/wine", proton=True
+    )
+    assert proton_env.get()["envs"]["PROTON_NO_NTSYNC"] == "1"
+
+
+def test_winecommand_ignores_stale_proton_only_settings(monkeypatch, tmp_path):
+    bottle_path = tmp_path / "WineBottle"
+    bottle_path.mkdir()
+    config = BottleConfig(
+        Name="Wine",
+        Path=str(bottle_path),
+        Custom_Path=True,
+        Environment="Custom",
+        Runner="sys-wine",
+    )
+    config.Parameters = BottleParams()
+    config.Parameters.use_umu = True
+    config.Parameters.use_proton_scripts = True
+    config.Parameters.proton_log = True
+    config.Parameters.sync = "fsync"
+    config.Parameters.use_runtime = False
+    config.Parameters.use_eac_runtime = False
+    config.Parameters.use_be_runtime = False
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.ManagerUtils.get_bottle_path",
+        lambda _config: str(bottle_path),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.ManagerUtils.get_runner_path",
+        lambda _runner: "sys-wine",
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.SteamUtils.is_proton", lambda *_: False
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.DisplayUtils.check_nvidia_device",
+        lambda: None,
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.GPUUtils.get_gpu",
+        lambda _self: {"prime": {"discrete": None, "integrated": None}, "vendors": {}},
+    )
+
+    winecmd = WineCommand.__new__(WineCommand)
+    winecmd.config = config
+    winecmd.minimal = True
+    winecmd.runner = "/usr/bin/wine"
+    winecmd.runner_runtime = ""
+    winecmd.proton_script = None
+    winecmd.umu_proton_path = None
+    winecmd.gamescope_activated = False
+    winecmd.terminal = False
+
+    env = winecmd.get_env()
+
+    assert env["WINEPREFIX"] == str(bottle_path)
+    assert env["WINEFSYNC"] == "1"
+    assert "PROTON_NO_NTSYNC" not in env
+    assert "PROTON_LOG" not in env
+    assert "PROTON_LOG_DIR" not in env
+    assert "PROTONPATH" not in env
+    assert "GAMEID" not in env
