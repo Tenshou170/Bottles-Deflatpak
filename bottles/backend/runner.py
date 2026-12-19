@@ -52,6 +52,7 @@ class Runner:
         the overrides and fix broken registry keys.
         """
         logging.info(f"Doing runner update for bottle: {config.Name}")
+        previous_is_proton = ManagerUtils.is_proton_bottle(config)
         wineboot = WineBoot(config)
 
         if not runner.startswith("sys-"):
@@ -95,40 +96,48 @@ class Runner:
             config=config, key="Runner", value=runner
         ).data["config"]
 
-        # perform a prefix update
-        wineboot.update()
-        if not WineUtils.unlink_user_profile_links(str(prefix_path), existing_profiles):
-            logging.error("Could not unlink the new bottle user profile.")
-            return Result(status=False, data={"config": up_config})
+        if target_is_proton and not previous_is_proton:
+            up_config = manager.update_config(
+                up_config, "use_umu", True, "Parameters"
+            ).data["config"]
+            up_config = manager.update_config(
+                up_config, "use_proton_scripts", True, "Parameters"
+            ).data["config"]
+        elif not target_is_proton and previous_is_proton:
+            up_config = manager.update_config(
+                up_config, "use_umu", False, "Parameters"
+            ).data["config"]
+            up_config = manager.update_config(
+                up_config, "use_proton_scripts", False, "Parameters"
+            ).data["config"]
 
-        # re-initialize DLLComponents
-        if config.Parameters.d7vk:
-            manager.install_dll_component(config, "d7vk", overrides_only=True)
-        if config.Parameters.dxvk:
-            manager.install_dll_component(config, "dxvk", overrides_only=True)
-        if config.Parameters.dxvk_nvapi:
-            manager.install_dll_component(config, "nvapi", overrides_only=True)
-        if config.Parameters.vkd3d:
-            manager.install_dll_component(config, "vkd3d", overrides_only=True)
-
-        """
-        enable Steam runtime if using Proton.
-
-        NOTE: Official Proton runners need to be launched with the Steam Runtime to works
-        properly, since it relies on a lot of libraries that should not be present on
-        the host system. There are some exceptions, like the Soda and Wine-GE runners,
-        which are built to work without the Steam Runtime.
-        """
         if target_is_proton and RuntimeManager.get_runtimes("steam"):
             up_config = manager.update_config(
                 up_config, "use_steam_runtime", True, "Parameters"
             ).data["config"]
         else:
-            # not a Proton runner: make sure the Steam Runtime is not left
-            # enabled from a previously selected Proton runner, which would
-            # otherwise break launches with non-Proton runners
             up_config = manager.update_config(
                 up_config, "use_steam_runtime", False, "Parameters"
             ).data["config"]
+
+        # perform a prefix update
+        update_result = WineBoot(up_config).update()
+        if isinstance(update_result, Result) and not update_result.status:
+            message = update_result.message or "Could not update the new runner prefix"
+            logging.error(message)
+            return Result(False, data={"config": up_config}, message=message)
+        if not WineUtils.unlink_user_profile_links(str(prefix_path), existing_profiles):
+            logging.error("Could not unlink the new bottle user profile.")
+            return Result(status=False, data={"config": up_config})
+
+        # re-initialize DLLComponents
+        if up_config.Parameters.d7vk:
+            manager.install_dll_component(up_config, "d7vk", overrides_only=True)
+        if up_config.Parameters.dxvk:
+            manager.install_dll_component(up_config, "dxvk", overrides_only=True)
+        if up_config.Parameters.dxvk_nvapi:
+            manager.install_dll_component(up_config, "nvapi", overrides_only=True)
+        if up_config.Parameters.vkd3d:
+            manager.install_dll_component(up_config, "vkd3d", overrides_only=True)
 
         return Result(status=True, data={"config": up_config})
