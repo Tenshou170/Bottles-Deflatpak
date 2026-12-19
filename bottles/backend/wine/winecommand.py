@@ -376,9 +376,9 @@ class WineCommand:
             )
 
         handoff.ensure_browser_helpers(runner_path)
-        current_path = os.environ.get("PATH", "/usr/bin:/bin")
+        current_path = env.get_value("PATH") or os.environ.get("PATH", "/usr/bin:/bin")
         if os.path.isdir(Paths.helpers):
-            env.add("PATH", f"{Paths.helpers}:{current_path}")
+            env.add("PATH", f"{Paths.helpers}:{current_path}", override=True)
 
         apply_openxr_preferences(env, config.Runner, runner_path, bottle)
         apply_identity_bridge(env, config.Runner, runner_path, bottle)

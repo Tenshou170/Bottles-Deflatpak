@@ -1525,6 +1525,61 @@ def test_winecommand_filters_host_environment(
     assert str(runner_path / "lib/wine/aarch64-unix") in env["LD_LIBRARY_PATH"]
 
 
+def test_winecommand_prepends_browser_helpers_to_inherited_path(monkeypatch, tmp_path):
+    bottle_path = tmp_path / "TestBottle"
+    bottle_path.mkdir()
+    helpers = tmp_path / "helpers"
+    helpers.mkdir()
+    config = BottleConfig(Name="Test", Path=str(bottle_path), Runner="sys-wine")
+    config.Parameters = BottleParams()
+    config.Parameters.use_runtime = False
+    config.Parameters.use_eac_runtime = False
+    config.Parameters.use_be_runtime = False
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.ManagerUtils.get_bottle_path",
+        lambda _config: str(bottle_path),
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.ManagerUtils.get_runner_path",
+        lambda _runner: "sys-wine",
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.SteamUtils.is_proton", lambda *_: False
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.DisplayUtils.check_nvidia_device",
+        lambda: None,
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.DisplayUtils.display_server_type",
+        lambda: "x11",
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.GPUUtils.get_gpu",
+        lambda _self: {"prime": {"discrete": None, "integrated": None}, "vendors": {}},
+    )
+    monkeypatch.setattr(
+        "bottles.backend.wine.winecommand.handoff.ensure_browser_helpers",
+        lambda _runner=None: None,
+    )
+    monkeypatch.setattr(winecommand.Paths, "helpers", str(helpers))
+
+    winecmd = WineCommand.__new__(WineCommand)
+    winecmd.config = config
+    winecmd.minimal = True
+    winecmd.runner = "/usr/bin/wine"
+    winecmd.runner_runtime = ""
+    winecmd.proton_script = None
+    winecmd.umu_proton_path = None
+    winecmd.gamescope_activated = False
+    winecmd.terminal = False
+
+    env = winecmd.get_env()
+
+    assert env["PATH"] == f"{helpers}:/usr/bin:/bin"
+
+
 @pytest.mark.parametrize("wayland", (False, True))
 @pytest.mark.parametrize("initialized", (False, True))
 def test_winecommand_prepares_proton_environment(
