@@ -856,9 +856,37 @@ class PreferencesView(Adw.PreferencesPage):
         elif self.manager.runners_available:
             _fallback_runner = self.manager.runners_available[0]
             self.combo_runner.set_selected(0)
-            self.config = self.manager.update_config(
-                config=self.config, key="Runner", value=_fallback_runner
-            ).data["config"]
+
+            @GtkUtils.run_in_main_loop
+            def on_fallback_runner(result, error=False):
+                if (
+                    isinstance(result, Result)
+                    and isinstance(result.data, dict)
+                    and "config" in result.data
+                ):
+                    self.config = result.data["config"]
+                    self.details.update_runner_label(_fallback_runner)
+                    self.__update_adaptive_launch_support()
+                    self.__update_sync_warning(self.config.Parameters.sync)
+                    self.__set_steam_runtime_switch(
+                        self.config.Parameters.use_steam_runtime
+                    )
+                    sync_proton_switches = getattr(
+                        self,
+                        "_PreferencesView__sync_proton_runner_switches",
+                        None,
+                    )
+                    if sync_proton_switches is not None:
+                        sync_proton_switches()
+                    self.__update_proton_visibility()
+
+            RunAsync(
+                Runner.runner_update,
+                callback=on_fallback_runner,
+                config=self.config,
+                manager=self.manager,
+                runner=_fallback_runner,
+            )
 
         sync_types = [
             "wine",
@@ -1265,6 +1293,13 @@ class PreferencesView(Adw.PreferencesPage):
                 self.__set_steam_runtime_switch(
                     self.config.Parameters.use_steam_runtime
                 )
+                sync_proton_switches = getattr(
+                    self,
+                    "_PreferencesView__sync_proton_runner_switches",
+                    None,
+                )
+                if sync_proton_switches is not None:
+                    sync_proton_switches()
 
             set_widgets_status(True)
             self.__update_proton_visibility()
@@ -1582,6 +1617,20 @@ class PreferencesView(Adw.PreferencesPage):
         self.row_umu.set_visible(is_proton)
         self.row_proton_scripts.set_visible(is_proton)
         self.row_proton_log.set_visible(is_proton)
+
+    def __sync_proton_runner_switches(self):
+        """Keep Proton launch switches in sync after a runner transition."""
+        parameters = self.config.Parameters
+        for switch_name, key in (
+            ("switch_umu", "use_umu"),
+            ("switch_proton_scripts", "use_proton_scripts"),
+        ):
+            switch = getattr(self, switch_name, None)
+            if switch is None:
+                continue
+            switch.handler_block_by_func(self.__toggle_feature_cb)
+            switch.set_active(getattr(parameters, key, False))
+            switch.handler_unblock_by_func(self.__toggle_feature_cb)
 
     def __set_steam_rules(self):
         """Set the Steam Environment specific rules"""
